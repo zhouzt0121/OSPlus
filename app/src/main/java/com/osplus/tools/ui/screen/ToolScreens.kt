@@ -24,8 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -303,17 +302,16 @@ fun CpuAdvancedScreen(tools: ToolsViewModel) {
     }
 
     editCpuset?.let { (group, cpus) ->
-        var value by remember(group) { mutableStateOf(TextFieldValue(cpus, TextRange(cpus.length))) }
+        val value = rememberTextFieldState(initialText = cpus)
         InputDialog(
-            value = value,
-            onValueChange = { value = it },
+            state = value,
             onDismissRequest = { editCpuset = null },
             title = "修改 $group",
             message = "可用核心列表，例如 0-3 或 0-7",
             placeholder = cpus,
             clearContentDescription = "清空",
             confirmAction = CouiDialogAction("下一步", {
-                val next = value.text.trim()
+                val next = value.text.toString().trim()
                 editCpuset = null
                 if (next != cpus) {
                     askWrite(
@@ -324,7 +322,7 @@ fun CpuAdvancedScreen(tools: ToolsViewModel) {
                         summary = "该分组内的任务只会被调度到新的核心集合上；核心过少会明显卡顿。",
                     ) { tools.setCpuset(group, next) }
                 }
-            }, enabled = value.text.matches(Regex("[0-9,\\-]+"))),
+            }, enabled = value.text.toString().matches(Regex("[0-9,\\-]+"))),
             dismissAction = CouiDialogAction("取消", { editCpuset = null }),
         )
     }

@@ -1,6 +1,6 @@
 # OSPlus · Android 性能监视与调优工具
 
-包名 `com.osplus.tools` ｜ 版本 **3.1.0**（versionCode 31）｜ minSdk 36 (Android 16) ｜ targetSdk 36 ｜ compileSdk 37 ｜ 界面 **COUI-Kit**（`io.github.itoseo:coui:0.0.1-alpha7`）
+包名 `com.osplus.tools` ｜ 版本 **3.1.0**（versionCode 31）｜ minSdk 36 (Android 16) ｜ targetSdk 36 ｜ compileSdk 37.2 ｜ 界面 **COUI-Kit**（`io.github.itoseo:coui:17.0.2`）
 
 完全自研的**本地**性能监视与调优工具。数据全部来自 `/proc`、`/sys` 与系统 API，
 **不做任何云端上报**；涉及内核写入的功能全部经 Root 执行。
@@ -699,9 +699,9 @@ app/src/test/java/com/osplus/tools/
 
 ## 五、构建与发布
 
-环境：JDK 17 或 21、Android SDK（platform `android-37.0` + build-tools 37.0.0 + NDK）、
-Gradle 9.7.1（已附 wrapper）、AGP 9.4.1、Kotlin 2.4.20、COUI-Kit 0.0.1-alpha7（Maven Central）。
-Rust/Cargo 与 `cargo-ndk` 用于构建 FPS native core；COUI-Kit 要求 `compileSdk 37` 与 AGP ≥ 9.1，本工程版本组合与 COUI 官方 Demo 一致。
+环境：JDK 17 或 21、Android SDK（platform `android-37.2` + build-tools 37.0.0 + NDK）、
+Gradle 9.7.1（已附 wrapper）、AGP 9.4.1、Kotlin 2.4.20、COUI-Kit 17.0.2（Maven Central）。
+Rust/Cargo 与 `cargo-ndk` 用于构建 FPS native core；COUI-Kit 17.0.2 要求 `compileSdk 37.1+` 与 AGP ≥ 9.1，本工程使用 API 37 的 minor API level 2。
 
 ```bash
 # local.properties 写 sdk.dir=<Android SDK 路径>

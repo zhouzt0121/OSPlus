@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -20,12 +19,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -43,14 +40,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.itos.coui.button.Button as CouiButton
+import com.itos.coui.button.CouiButtonColors
+import com.itos.coui.button.CouiButtonStyle as CouiButtonVariant
 import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.icons.CouiIcons
+import com.itos.coui.segmentbutton.SegmentedControl as CouiSegmentedControl
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.slider.Slider
 import com.itos.coui.switch.CouiSwitchDefaults
 import com.itos.coui.switch.Switch
 import com.itos.coui.theme.CouiTheme
-import com.itos.coui.theme.LocalCouiContentColor
+import com.itos.coui.textfield.CouiTextFieldDefaults
+import com.itos.coui.textfield.TextField as CouiTextField
 import com.osplus.tools.ui.theme.OsMotion
 import com.osplus.tools.ui.theme.OsShapes
 import com.osplus.tools.ui.theme.OsSpace
@@ -58,8 +60,8 @@ import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
 
 /*
- * 控件（DESIGN.md §3.7 / §3.12）。COUI 没有页内按钮 / 胶囊 / 分段控件，
- * 这里用 COUI 胶囊几何 + couiButtonFeedback 补齐；开关与滑条直接用 COUI 组件。
+ * 控件（DESIGN.md §3.7 / §3.12）。标准按钮、有效选中态分段、输入框、开关与滑条直接用 COUI；
+ * ChoiceChip 保留宿主单选/多选状态与无障碍语义，无选中项的分段场景保留自绘回退。
  */
 
 /** 按钮风格。 */
@@ -89,28 +91,27 @@ fun OsButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val c = osColors()
-    val (bg, fg) = when (style) {
+    val (surface, contentColor) = when (style) {
         OsButtonStyle.Primary -> c.accent to c.onAccent
         OsButtonStyle.Tonal -> c.soft(c.accent) to c.accent
         OsButtonStyle.Neutral -> c.fill to c.text1
         OsButtonStyle.Danger -> c.danger to Color.White
     }
-    val source = remember { MutableInteractionSource() }
-    CompositionLocalProvider(LocalCouiContentColor provides fg) {
-        Row(
-            modifier = modifier
-                .heightIn(min = height)
-                .alpha(if (enabled) 1f else 0.45f)
-                .clip(CouiCapsuleShape)
-                .background(bg)
-                .couiButtonFeedback(c.isDark, source, enabled)
-                .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = horizontalPadding),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
-    }
+    CouiButton(
+        modifier = modifier.heightIn(min = height),
+        onClick = onClick,
+        enabled = enabled,
+        dark = c.isDark,
+        style = if (style == OsButtonStyle.Primary) CouiButtonVariant.Primary else CouiButtonVariant.Secondary,
+        colors = CouiButtonColors(
+            surface = surface,
+            content = contentColor,
+            disabledSurface = surface.copy(alpha = 0.45f),
+            disabledContent = contentColor.copy(alpha = 0.45f),
+        ),
+        contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 0.dp),
+        content = content,
+    )
 }
 
 /** 文字按钮（可带前置图标）。 */
@@ -272,9 +273,8 @@ fun ChoiceChip(
 }
 
 /**
- * 分段控件：胶囊轨道 + 卡片色选中块（250ms COUI 曲线位移）。
- * 选中态完全由 [selectedIndex] 决定，不在内部缓存（2.9.0 修过「高亮错位」）。
- * [selectedIndex] = -1 表示没有常驻选中项。
+ * 分段控件：存在有效选中项时使用 COUI SegmentedControl；[selectedIndex] = -1 表示没有常驻选中项，
+ * 该情形使用等高自绘回退，避免伪造一个选中项。
  */
 @Composable
 fun SegmentedTabs(
@@ -285,6 +285,33 @@ fun SegmentedTabs(
     enabled: Boolean = true,
 ) {
     val c = osColors()
+    if (items.isNotEmpty() && selectedIndex in items.indices) {
+        CouiSegmentedControl(
+            modifier = modifier.fillMaxWidth().height(36.dp),
+            labels = items,
+            selectedIndex = selectedIndex,
+            onSelected = onSelect,
+            dark = c.isDark,
+            enabled = enabled,
+            small = true,
+            containerColor = c.track,
+            indicatorColor = if (c.isDark) c.fill else c.card,
+        )
+        return
+    }
+
+    UnselectedSegmentedTabs(items, selectedIndex, onSelect, modifier, enabled, c)
+}
+
+@Composable
+private fun UnselectedSegmentedTabs(
+    items: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    c: com.osplus.tools.ui.theme.OsColors,
+) {
     val count = items.size.coerceAtLeast(1)
     BoxWithConstraints(
         modifier = modifier
@@ -340,7 +367,7 @@ fun SegmentedTabs(
     }
 }
 
-/** 数字 / 文本输入框（`fill` 底 16dp 圆角，标签在上）。 */
+/** 数字 / 文本输入框：COUI TextField 放在 `fill` 底圆角容器中，标签保留在上方。 */
 @Composable
 fun NumberInputField(
     label: String,
@@ -352,28 +379,30 @@ fun NumberInputField(
     Column(Modifier.fillMaxWidth()) {
         Text(label, style = OsType.caption, color = c.text2)
         Spacer(Modifier.height(6.dp))
-        Box(
+        CouiTextField(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = OsSpace.touch)
                 .clip(OsShapes.m)
-                .background(c.fill)
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (value.isEmpty()) Text("—", style = OsType.body, color = c.text3)
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = OsType.body.copy(color = c.text1, fontFeatureSettings = "tnum"),
-                cursorBrush = SolidColor(c.accent),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+                .background(c.fill),
+            value = value,
+            onValueChange = onValueChange,
+            minLines = 1,
+            maxLines = 1,
+            textStyle = OsType.body.copy(fontFeatureSettings = "tnum"),
+            placeholder = "—",
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text,
+            ),
+            dark = c.isDark,
+            colors = CouiTextFieldDefaults.colors(c.isDark).copy(
+                text = c.text1,
+                placeholder = c.text3,
+                cursor = c.accent,
+                disabled = c.text3,
+            ),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+        )
     }
 }
 
@@ -386,28 +415,28 @@ fun SearchField(
     modifier: Modifier = Modifier,
 ) {
     val c = osColors()
-    Row(
+    CouiTextField(
         modifier = modifier
             .fillMaxWidth()
-            .height(OsSpace.touch)
             .clip(CouiCapsuleShape)
-            .background(c.card)
-            .padding(horizontal = OsSpace.l),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(CouiIcons.Search, contentDescription = null, tint = c.text3, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(OsSpace.s))
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(placeholder, style = OsType.body, color = c.text3)
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = OsType.body.copy(color = c.text1),
-                cursorBrush = SolidColor(c.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
+            .background(c.card),
+        value = value,
+        onValueChange = onValueChange,
+        minLines = 1,
+        maxLines = 1,
+        textStyle = OsType.body,
+        placeholder = placeholder,
+        leading = {
+            Icon(CouiIcons.Outlined.Search, contentDescription = null, tint = c.text3, modifier = Modifier.size(18.dp))
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        dark = c.isDark,
+        colors = CouiTextFieldDefaults.colors(c.isDark).copy(
+            text = c.text1,
+            placeholder = c.text3,
+            cursor = c.accent,
+            disabled = c.text3,
+        ),
+        contentPadding = PaddingValues(horizontal = OsSpace.l, vertical = 14.dp),
+    )
 }

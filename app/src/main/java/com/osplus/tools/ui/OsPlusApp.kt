@@ -322,7 +322,7 @@ fun OsPlusApp(viewModel: DeviceViewModel = viewModel()) {
                                 navigationIcon = {
                                     TopAppBarButtonGroup {
                                         OsTopBarButton(onClick = { popRoute() }) {
-                                            Icon(CouiIcons.Back, contentDescription = "返回", modifier = Modifier.size(22.dp))
+                                            Icon(CouiIcons.Outlined.Back, contentDescription = "返回", modifier = Modifier.size(22.dp))
                                         }
                                     }
                                 },
@@ -438,7 +438,7 @@ private fun RootActions(
         }
         // 设置在每个一级页都可达（2.x 只在总览可达，其余页要先切回总览）
         OsTopBarAction(
-            icon = CouiIcons.Settings,
+            icon = CouiIcons.Outlined.Setting,
             contentDescription = "设置",
             onClick = onOpenSettings,
         )

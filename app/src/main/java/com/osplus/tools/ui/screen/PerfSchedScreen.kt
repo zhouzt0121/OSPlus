@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,11 +25,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.itos.coui.textfield.CouiTextFieldDefaults
+import com.itos.coui.textfield.TextField as CouiTextField
 import com.osplus.tools.core.AsoulGame
 import com.osplus.tools.core.AsoulState
 import com.osplus.tools.core.PerAppRule
@@ -650,29 +650,26 @@ private fun AppPicker(
     }
 
     Column(Modifier.fillMaxWidth()) {
-        Box(
+        CouiTextField(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(OsShapes.m)
-                .background(c.fill)
-                .padding(horizontal = OsSpace.m, vertical = OsSpace.s),
-        ) {
-            if (keyword.isEmpty()) {
-                Text(
-                    text = "搜索应用名或包名…",
-                    style = OsType.body2Strong,
-                    color = c.text3,
-                )
-            }
-            BasicTextField(
-                value = keyword,
-                onValueChange = { keyword = it },
-                singleLine = true,
-                textStyle = OsType.body2Strong.copy(color = c.text1),
-                cursorBrush = SolidColor(c.accent),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+                .background(c.fill),
+            value = keyword,
+            onValueChange = { keyword = it },
+            minLines = 1,
+            maxLines = 1,
+            textStyle = OsType.body2Strong,
+            placeholder = "搜索应用名或包名…",
+            dark = c.isDark,
+            colors = CouiTextFieldDefaults.colors(c.isDark).copy(
+                text = c.text1,
+                placeholder = c.text3,
+                cursor = c.accent,
+                disabled = c.text3,
+            ),
+            contentPadding = PaddingValues(horizontal = OsSpace.m, vertical = OsSpace.s),
+        )
 
         Spacer(Modifier.height(OsSpace.s))
 
