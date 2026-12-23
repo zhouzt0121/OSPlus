@@ -2,21 +2,23 @@ package com.osplus.tools.ui.screen
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.DeveloperBoard
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,61 +29,63 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.osplus.tools.core.MonitorKind
+import com.osplus.tools.core.MonitorState
 import com.osplus.tools.model.MetricSample
 import com.osplus.tools.ui.components.ActionButton
-import com.osplus.tools.ui.components.ChartColors
-import com.osplus.tools.ui.components.CoreBarsChart
+import com.osplus.tools.ui.components.CardHeader
+import com.osplus.tools.ui.components.CoreBars
 import com.osplus.tools.ui.components.Hairline
-import com.osplus.tools.ui.components.LiquidNavTabs
 import com.osplus.tools.ui.components.MetricChartCard
-import com.osplus.tools.ui.components.NoticeBanner
-import com.osplus.tools.ui.components.SectionCard
-import com.osplus.tools.ui.components.SwitchRow
+import com.osplus.tools.ui.components.OsCard
+import com.osplus.tools.ui.components.PrefGroup
+import com.osplus.tools.ui.components.PrefItem
+import com.osplus.tools.ui.components.SegmentedTabs
+import com.osplus.tools.ui.components.SkeletonCard
+import com.osplus.tools.ui.components.SpecGrid
+import com.osplus.tools.ui.components.StateCard
+import com.osplus.tools.ui.components.StateKind
+import com.osplus.tools.ui.components.StatusBanner
+import com.osplus.tools.ui.components.Text
+import com.osplus.tools.ui.components.Tone
+import com.osplus.tools.ui.components.UsageBar
 import com.osplus.tools.ui.components.axisSpanLabel
-import com.osplus.tools.ui.components.bottomBarContentPadding
 import com.osplus.tools.ui.components.downsample
 import com.osplus.tools.ui.components.frameRateMax
 import com.osplus.tools.ui.components.frameRateTicks
+import com.osplus.tools.ui.components.pageContentPadding
 import com.osplus.tools.ui.components.panelRefreshHz
-import com.osplus.tools.ui.components.pressable
 import com.osplus.tools.ui.components.spanText
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.theme.OsShapes
+import com.osplus.tools.ui.theme.OsSpace
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
 import com.osplus.tools.vm.DeviceViewModel
-import com.osplus.tools.core.MonitorKind
-import com.osplus.tools.core.MonitorState
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.Text
 
 /** 趋势观察窗口的候选长度（秒），与采样间隔 1 秒一一对应 */
 private val WindowLabels = listOf("1分", "5分", "15分", "30分")
 private val WindowSeconds = listOf(60, 300, 900, 1800)
 
 /**
- * 监测（一级页）：**只读**的实时观察。
+ * 监测（一级页）：**只读**的实时观察，回答「现在正在发生什么」（DESIGN.md §5.2）。
  *
- * 职责边界（2.9.0 信息架构重构时划定）：这一页回答「现在发生了什么」，
- * 因此**不放任何会改变设备行为的控件**。所有调参入口已迁到「调优」页。
+ * 不放任何会改变设备行为的控件——「看数据」是安全、频繁的，「改参数」是高风险、低频的，
+ * 混在一屏时用户很容易在只想看看的时候碰到一个立刻写内核节点的控件。调参全部在「调优」。
  *
- * 为什么必须分家：旧「性能」页把实时趋势与调速器入口混在一屏，
- * 「看数据」和「改参数」是两种完全不同的意图——前者是安全的、频繁的，
- * 后者是高风险的、低频的。混在一起时用户很容易在只想看看的时候
- * 手指滑到一个会立刻写内核节点的控件上。
- *
- * 顺序按「从整体到细节」：悬浮监视器开关（全局工具）→ 观察窗口 →
- * 总览级趋势 → 各核心 → 进程列表。
+ * 顺序：时间窗分段 → 六条趋势 → 各核心 → 进程 Top 5 → 系统负载 →
+ * 详情入口（CPU / GPU / 内存 / 进程）→ 悬浮监视器。
  */
 @Composable
 fun MonitorScreen(
     vm: DeviceViewModel,
     onOpen: (OverviewDetail) -> Unit,
     onOpenOverlayManager: () -> Unit = {},
+    onOpenPrivilege: () -> Unit = {},
 ) {
     val panelHz = panelRefreshHz()
     val history by vm.history.collectAsStateWithLifecycle()
@@ -121,165 +125,144 @@ fun MonitorScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = pageContentPadding(),
+        verticalArrangement = Arrangement.spacedBy(OsSpace.m),
     ) {
         if (!rootAvailable) {
             item {
-                NoticeBanner(
-                    "未获取到 Root 权限，CPU 占用、GPU 与功耗等节点将不可读。" +
-                        "部分指标会显示为「不可读」。",
+                StatusBanner(
+                    tone = Tone.Warn,
+                    title = "未获取 Root 权限",
+                    body = "CPU 占用、GPU 与功耗等节点不可读，相关指标显示为 --。",
                 )
             }
         }
 
-        // ---------- 悬浮监视器快捷开关 ----------
-        // 悬浮窗是跨页面工具，不是一组独立页面。把它放在监测页而不是塞进设置里：
-        // 「看数据」和「把数据贴到屏幕上看」是同一个意图的两种强度，
-        // 用户开着监测页时最可能顺手把浮窗点开。
+        // ---------- 时间窗（只作用于紧随其后的趋势卡）----------
         item {
-            OverlayQuickSwitch(onClick = onOpenOverlayManager)
-        }
-
-        // ---------- 观察窗口选择器（只作用于紧随其后的趋势卡）----------
-        item {
-            LiquidNavTabs(
+            SegmentedTabs(
                 items = WindowLabels,
                 selectedIndex = windowIndex,
                 onSelect = { windowIndex = it },
             )
         }
 
-        // ---------- 趋势 ----------
+        // ---------- 六条趋势 ----------
         item {
-            SectionCard {
-                Text(
-                    text = if (samples.isEmpty()) {
-                        "正在采样…"
-                    } else {
-                        "窗口 ${spanText(samples.size)} · 每秒 1 次采样"
-                    },
-                    style = OsText.micro,
-                    color = c.textTertiary,
-                )
-                Spacer(Modifier.height(10.dp))
-                MetricChartCard(
-                    title = "CPU 总占用",
-                    values = downsample(samples.map { it.cpuLoad.coerceAtLeast(0f) }, slots),
-                    maxValue = 100f,
-                    color = ChartColors.cpu,
-                    unit = "%",
-                    subtitle = cpu.clusters.maxOfOrNull { it.curKhz }
-                        ?.let { "最高簇 ${it / 1000} MHz" },
-                    axisStartLabel = axisStart,
-                )
-                Hairline(verticalPadding = 12.dp)
-                MetricChartCard(
-                    title = "内存占用",
-                    values = downsample(samples.map { it.memUsedPercent }, slots),
-                    maxValue = 100f,
-                    color = ChartColors.mem,
-                    unit = "%",
-                    subtitle = latest?.let { "已用 ${gb(it.memUsedPercent, mem.totalKb)} / 共 ${fmtGb(mem.totalKb)}" },
-                    axisStartLabel = axisStart,
-                )
-                Hairline(verticalPadding = 12.dp)
-                MetricChartCard(
-                    title = "GPU 频率",
-                    values = downsample(
-                        samples.map { if (it.gpuMhz > 0) it.gpuMhz.toFloat() else 0f },
-                        slots,
-                    ),
-                    maxValue = autoMax(samples.map { it.gpuMhz.toFloat() }, gpu.maxMhz.toFloat(), 800f),
-                    color = ChartColors.gpu,
-                    unit = "MHz",
-                    subtitle = latest?.let {
-                        if (it.gpuLoad >= 0) "负载 ${it.gpuLoad}%" else "负载不可读"
-                    },
-                    axisStartLabel = axisStart,
-                )
-                Hairline(verticalPadding = 12.dp)
-                MetricChartCard(
-                    title = "整机功耗",
-                    values = downsample(samples.map { it.powerMw }, slots),
-                    maxValue = autoMax(samples.map { it.powerMw }, 0f, 500f),
-                    color = ChartColors.power,
-                    unit = "mW",
-                    subtitle = latest?.let { "≈ ${"%.2f".format(it.powerMw / 1000f)} W" },
-                    axisStartLabel = axisStart,
-                )
-                Hairline(verticalPadding = 12.dp)
-                MetricChartCard(
-                    title = "实时帧率",
-                    values = downsample(samples.map { it.fps }, slots),
-                    // 纵轴跟着峰值走 + 面板上限作参照，见 frameRateMax
-                    maxValue = frameRateMax(
-                        observedPeak = samples.maxOfOrNull { it.fps } ?: 0f,
-                        panelMax = panelHz,
-                    ),
-                    color = ChartColors.fps,
-                    unit = "FPS",
-                    subtitle = "需在「记录」页开启记录",
-                    yTicks = { frameRateTicks(it) },
-                    axisStartLabel = axisStart,
-                )
-                Hairline(verticalPadding = 12.dp)
-                MetricChartCard(
-                    title = "电池温度",
-                    values = downsample(samples.map { it.batteryTempC ?: 0f }, slots),
-                    maxValue = autoMax(samples.map { it.batteryTempC ?: 0f }, 0f, 50f),
-                    color = ChartColors.temp,
-                    unit = "℃",
-                    valueFormatter = { "%.1f".format(it) },
-                    axisStartLabel = axisStart,
-                )
-            }
-        }
-
-        if (coreIndexes.isNotEmpty()) {
-            item {
-                SectionCard {
-                    Column(Modifier.padding(vertical = 4.dp)) {
-                        CardSectionHeader(
-                            title = "各核心占用",
-                            action = "详情 ›",
-                            onAction = { onOpen(OverviewDetail.Cpu) },
-                        )
-                        CoreBarsChart(
-                            coreIndexes = coreIndexes,
-                            loads = latest?.coreLoads ?: emptyList(),
-                            freqs = latest?.coreFreqs ?: emptyList(),
-                        )
-                    }
+            if (samples.isEmpty()) {
+                SkeletonCard(lines = 4)
+            } else {
+                OsCard {
+                    Text(
+                        text = "窗口 ${spanText(samples.size)} · 每秒 1 次采样",
+                        style = OsType.caption,
+                        color = c.text3,
+                    )
+                    Spacer(Modifier.height(OsSpace.m))
+                    MetricChartCard(
+                        title = "CPU 总占用",
+                        values = downsample(samples.map { it.cpuLoad.coerceAtLeast(0f) }, slots),
+                        maxValue = 100f,
+                        color = c.series.cpu,
+                        unit = "%",
+                        subtitle = cpu.clusters.maxOfOrNull { it.curKhz }
+                            ?.let { "最高簇 ${it / 1000} MHz" },
+                        axisStartLabel = axisStart,
+                    )
+                    Hairline(verticalPadding = OsSpace.m)
+                    MetricChartCard(
+                        title = "内存占用",
+                        values = downsample(samples.map { it.memUsedPercent }, slots),
+                        maxValue = 100f,
+                        color = c.series.mem,
+                        unit = "%",
+                        subtitle = latest?.let { "已用 ${gb(it.memUsedPercent, mem.totalKb)} / 共 ${fmtGb(mem.totalKb)}" },
+                        axisStartLabel = axisStart,
+                    )
+                    Hairline(verticalPadding = OsSpace.m)
+                    MetricChartCard(
+                        title = "GPU 频率",
+                        values = downsample(
+                            samples.map { if (it.gpuMhz > 0) it.gpuMhz.toFloat() else 0f },
+                            slots,
+                        ),
+                        maxValue = autoMax(samples.map { it.gpuMhz.toFloat() }, gpu.maxMhz.toFloat(), 800f),
+                        color = c.series.gpu,
+                        unit = "MHz",
+                        subtitle = latest?.let {
+                            if (it.gpuLoad >= 0) "负载 ${it.gpuLoad}%" else "负载不可读"
+                        },
+                        axisStartLabel = axisStart,
+                    )
+                    Hairline(verticalPadding = OsSpace.m)
+                    MetricChartCard(
+                        title = "整机功耗",
+                        values = downsample(samples.map { it.powerMw }, slots),
+                        maxValue = autoMax(samples.map { it.powerMw }, 0f, 500f),
+                        color = c.series.power,
+                        unit = "mW",
+                        subtitle = latest?.let { "≈ ${"%.2f".format(it.powerMw / 1000f)} W" },
+                        axisStartLabel = axisStart,
+                    )
+                    Hairline(verticalPadding = OsSpace.m)
+                    MetricChartCard(
+                        title = "实时帧率",
+                        values = downsample(samples.map { it.fps }, slots),
+                        // 纵轴跟着峰值走 + 面板上限作参照，见 frameRateMax
+                        maxValue = frameRateMax(
+                            observedPeak = samples.maxOfOrNull { it.fps } ?: 0f,
+                            panelMax = panelHz,
+                        ),
+                        color = c.series.fps,
+                        unit = "FPS",
+                        subtitle = "需在「记录」页开启记录",
+                        yTicks = { frameRateTicks(it) },
+                        axisStartLabel = axisStart,
+                    )
+                    Hairline(verticalPadding = OsSpace.m)
+                    MetricChartCard(
+                        title = "电池温度",
+                        values = downsample(samples.map { it.batteryTempC ?: 0f }, slots),
+                        maxValue = autoMax(samples.map { it.batteryTempC ?: 0f }, 0f, 50f),
+                        color = c.series.temp,
+                        unit = "℃",
+                        valueFormatter = { "%.1f".format(it) },
+                        axisStartLabel = axisStart,
+                    )
                 }
             }
         }
 
-        // ---------- 进程占用 ----------
+        // ---------- 各核心 ----------
         item {
-            SectionCard(onClick = { onOpen(OverviewDetail.Process) }) {
-                if (topProcesses.isEmpty()) {
-                    Text(
-                        text = if (rootAvailable) "正在读取进程…" else "需要 Root 权限才能读取进程",
-                        style = OsText.caption,
-                        color = c.textTertiary,
-                        modifier = Modifier.padding(vertical = 4.dp),
+            OsCard {
+                CardHeader(
+                    title = "各核心",
+                    subtitle = "柱上为频率 (GHz)，柱下为核号",
+                    action = "详情",
+                    onAction = { onOpen(OverviewDetail.Cpu) },
+                )
+                Spacer(Modifier.height(OsSpace.m))
+                CoreBars(
+                    coreIndexes = coreIndexes,
+                    loads = latest?.coreLoads ?: emptyList(),
+                    freqsKhz = latest?.coreFreqs ?: emptyList(),
+                    clusters = cpu.clusters.map { it.cores },
+                    color = c.series.cpu,
+                )
+            }
+        }
+
+        // ---------- 进程 Top 5 ----------
+        item {
+            when {
+                topProcesses.isNotEmpty() -> OsCard(onClick = { onOpen(OverviewDetail.Process) }) {
+                    CardHeader(
+                        title = "进程 Top 5",
+                        action = "全部 ${processes.size}",
+                        onAction = { onOpen(OverviewDetail.Process) },
                     )
-                } else {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "进程占用",
-                            style = OsText.value,
-                            color = c.textPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = "全部 ${processes.size} ›",
-                            style = OsText.caption,
-                            color = c.primary,
-                        )
-                    }
-                    Spacer(Modifier.height(9.dp))
+                    Spacer(Modifier.height(OsSpace.s))
                     topProcesses.forEach { p ->
                         ProcessSummaryRow(
                             name = p.name,
@@ -288,121 +271,201 @@ fun MonitorScreen(
                         )
                     }
                 }
+                rootAvailable -> SkeletonCard(lines = 5)
+                else -> StateCard(
+                    kind = StateKind.NoRoot,
+                    title = "需要 Root 才能读取进程",
+                    body = "完成提权授权后即可读取进程占用",
+                    actionLabel = "去授权",
+                    onAction = onOpenPrivilege,
+                )
             }
         }
 
-        // ---------- 下钻详情入口 ----------
+        // ---------- 系统负载（3.1.0 从总览移入）----------
+        item { SystemLoadCard(vm) }
+
+        // ---------- 详情入口 ----------
         item {
-            SectionCard {
-                Column(Modifier.padding(vertical = 2.dp)) {
-                    DetailRow("GPU 详情", gpu.name.ifBlank { "-" }) { onOpen(OverviewDetail.Gpu) }
-                    Hairline(verticalPadding = 2.dp)
-                    DetailRow("内存详情", fmtGb(mem.totalKb)) { onOpen(OverviewDetail.Memory) }
-                    Hairline(verticalPadding = 2.dp)
-                    DetailRow("系统负载", "负载 / 网络 / 磁盘 / IO 压力") {
-                        onOpen(OverviewDetail.Cpu)
-                    }
-                }
+            PrefGroup(title = "详情") {
+                PrefItem(
+                    title = "CPU",
+                    value = cpu.soc.ifBlank { null },
+                    icon = Icons.Rounded.DeveloperBoard,
+                    iconTint = c.series.cpu,
+                    onClick = { onOpen(OverviewDetail.Cpu) },
+                )
+                PrefItem(
+                    title = "GPU",
+                    value = gpu.name.ifBlank { null },
+                    icon = Icons.Rounded.ViewInAr,
+                    iconTint = c.series.gpu,
+                    onClick = { onOpen(OverviewDetail.Gpu) },
+                )
+                PrefItem(
+                    title = "内存",
+                    value = mem.totalKb.takeIf { it > 0 }?.let { fmtGb(it) },
+                    icon = Icons.Rounded.Memory,
+                    iconTint = c.series.mem,
+                    onClick = { onOpen(OverviewDetail.Memory) },
+                )
+                PrefItem(
+                    title = "进程",
+                    value = processes.size.takeIf { it > 0 }?.let { "$it 个" },
+                    icon = Icons.Rounded.Apps,
+                    iconTint = c.text2,
+                    onClick = { onOpen(OverviewDetail.Process) },
+                )
             }
         }
+
+        // ---------- 悬浮监视器 ----------
+        item { OverlayEntry(onClick = onOpenOverlayManager) }
     }
 }
 
 /**
- * 悬浮监视器入口卡。
- *
- * 这里**只做一件事：跳转到悬浮窗管理器**。
- *
- * 为什么把开关撤掉：本页是「只读观察」页，而开关悬浮窗是「改变设备状态」。
- * 更重要的是，六个监视器各自的开关、外观、位置全在悬浮窗管理器里，
- * 在这里再摆一份 6 格迷你开关等于把同一个真值暴露在两个地方——
- * 用户在监测页点开一个、又去管理器里关掉，两边状态容易对不上。
- * 现在整张卡就是一个按钮，点一下去唯一的那处配置页。
+ * 悬浮监视器入口：**只做跳转**，不在本页放开关。
+ * 六个监视器的开关、外观、位置只在悬浮窗管理器一处配置，避免同一个真值暴露在两个地方。
  */
 @Composable
-private fun OverlayQuickSwitch(onClick: () -> Unit) {
+private fun OverlayEntry(onClick: () -> Unit) {
     val c = osColors()
     val context = androidx.compose.ui.platform.LocalContext.current
     val enabled by MonitorState.enabled.collectAsStateWithLifecycle()
     val overlayGranted = remember {
         android.provider.Settings.canDrawOverlays(context)
     }
-
-    val status = buildString {
-        append(if (enabled.isEmpty()) "未开启" else "已开启 ${enabled.size} / ${MonitorKind.entries.size} 个窗口")
-        append(" · ")
-        append(if (overlayGranted) "权限正常" else "缺少悬浮窗权限")
+    PrefGroup {
+        PrefItem(
+            title = "悬浮监视器",
+            summary = if (overlayGranted) "权限正常" else "缺少悬浮窗权限",
+            value = if (enabled.isEmpty()) "未开启" else "已开启 ${enabled.size} / ${MonitorKind.entries.size}",
+            icon = Icons.Rounded.PictureInPictureAlt,
+            iconTint = c.accent,
+            onClick = onClick,
+        )
     }
-
-    ActionButton(
-        text = "悬浮监视器 · $status  ›",
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
-/** 卡片内的小节标题行：左侧标题 + 右侧动作 */
+/**
+ * 系统负载卡（负载 / 网络 / 磁盘 / IO 压力），3.1.0 从总览移入监测：它是实时观测数据，不是结论。
+ *
+ * - **负载**三个时间窗必须在同一张卡里对照（「1 分钟高、15 分钟正常」是突发）。
+ * - **网络与磁盘**天然成对（都在回答「谁在搬运数据」）。
+ * - **IO 压力**解释「磁盘很忙但网速为零」。
+ *
+ * 默认关闭：要多一条 shell 命令，开关状态是本次意图，不持久化。
+ * 开关始终可点：开采集本身不需要权限，是**数据**需要权限；读不到时显示 `--` 并说明原因。
+ */
 @Composable
-private fun CardSectionHeader(
-    title: String,
-    action: String? = null,
-    onAction: (() -> Unit)? = null,
-) {
+private fun SystemLoadCard(vm: DeviceViewModel) {
     val c = osColors()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = title,
-            style = OsText.value,
-            color = c.textPrimary,
-            modifier = Modifier.weight(1f),
+    val extras by vm.extras.collectAsStateWithLifecycle()
+    val enabled by vm.extrasEnabled.collectAsStateWithLifecycle()
+    val caps by vm.capabilities.collectAsStateWithLifecycle()
+
+    OsCard {
+        CardHeader(
+            title = "系统负载",
+            subtitle = if (enabled) "已开启 · 每秒多一条命令" else "未开启",
         )
-        if (action != null) {
-            Text(
-                text = action,
-                style = OsText.caption,
-                color = c.primary,
-                modifier = if (onAction != null) {
-                    Modifier.clip(RoundedCornerShape(6.dp)).pressable(onAction)
-                } else {
-                    Modifier
-                },
+        Spacer(Modifier.height(OsSpace.xs))
+        Text(
+            text = "读取 /proc/loadavg、/proc/net/dev、/proc/pressure/io、/proc/diskstats，需要提权通道。" +
+                if (!caps.available) "当前提权通道不可用，开启后指标会显示 --。" else "",
+            style = OsType.caption,
+            color = c.text3,
+        )
+        Spacer(Modifier.height(OsSpace.m))
+        ActionButton(
+            text = if (enabled) "关闭采集" else "开启采集",
+            onClick = { vm.setExtrasEnabled(!enabled) },
+            filled = !enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        if (enabled) {
+            Spacer(Modifier.height(OsSpace.l))
+            if (!extras.anyAvailable) {
+                StatusBanner(
+                    tone = Tone.Info,
+                    title = "尚未采到数据",
+                    body = "速率类指标需要第二个采样点做差分；若持续为空，请确认提权通道可用。",
+                )
+                Spacer(Modifier.height(OsSpace.m))
+            }
+
+            LoadGroupLabel("平均负载")
+            SpecGrid(
+                listOf(
+                    "1 分钟" to fmtLoad(extras.load1),
+                    "5 分钟" to fmtLoad(extras.load5),
+                    "15 分钟" to fmtLoad(extras.load15),
+                    "进程" to if (extras.runningProcs >= 0) {
+                        "${extras.runningProcs} / ${extras.totalProcs}"
+                    } else "--",
+                )
             )
+
+            Spacer(Modifier.height(OsSpace.l))
+            LoadGroupLabel("网络与磁盘")
+            SpecGrid(
+                listOf(
+                    "网络下行" to fmtRate(extras.netRxBps),
+                    "网络上行" to fmtRate(extras.netTxBps),
+                    "磁盘读" to fmtRate(extras.diskReadBps),
+                    "磁盘写" to fmtRate(extras.diskWriteBps),
+                )
+            )
+
+            Spacer(Modifier.height(OsSpace.l))
+            LoadGroupLabel("IO 压力")
+            if (extras.ioPressure10 >= 0f) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("some avg10", style = OsType.body2, color = c.text2, modifier = Modifier.weight(1f))
+                    Text(
+                        text = String.format(java.util.Locale.US, "%.1f%%", extras.ioPressure10),
+                        style = OsType.body2Strong,
+                        color = c.text1,
+                    )
+                }
+                Spacer(Modifier.height(OsSpace.s))
+                UsageBar(fraction = extras.ioPressure10 / 100f, color = c.series.zram)
+                Spacer(Modifier.height(OsSpace.s))
+                Text(
+                    text = "最近 10 秒内有进程因等待 IO 而停顿的时间占比。接近 0 说明存储不构成瓶颈。",
+                    style = OsType.caption,
+                    color = c.text3,
+                )
+            } else {
+                Text(
+                    text = "-- 该内核未提供 PSI（需要 5.13 及以上且 CONFIG_PSI 开启）",
+                    style = OsType.caption,
+                    color = c.text3,
+                )
+            }
         }
     }
-    Spacer(Modifier.height(10.dp))
 }
 
-/** 下钻详情行：左标题、中摘要、右箭头 */
 @Composable
-private fun DetailRow(
-    label: String,
-    summary: String,
-    onClick: () -> Unit,
-) {
-    val c = osColors()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .pressable(onClick)
-            .padding(vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = OsText.value,
-            color = c.textPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = summary,
-            style = OsText.caption,
-            color = c.textTertiary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(text = "›", style = OsText.caption, color = c.textTertiary)
+private fun LoadGroupLabel(text: String) {
+    Text(text, style = OsType.label, color = osColors().text2)
+    Spacer(Modifier.height(OsSpace.s))
+}
+
+/** 负载值格式化：不可读显示 `--`，保留两位小数 */
+private fun fmtLoad(v: Float): String =
+    if (v < 0f) "--" else String.format(java.util.Locale.US, "%.2f", v)
+
+/** 速率格式化：不可读显示 `--`，自动进位到 B/KB/MB 每秒 */
+private fun fmtRate(bps: Long): String {
+    if (bps < 0L) return "--"
+    return when {
+        bps >= 1_048_576L -> String.format(java.util.Locale.US, "%.2f MB/s", bps / 1_048_576.0)
+        bps >= 1_024L -> String.format(java.util.Locale.US, "%.1f KB/s", bps / 1_024.0)
+        else -> "$bps B/s"
     }
 }
 
@@ -415,45 +478,44 @@ internal fun ProcessSummaryRow(
 ) {
     val c = osColors()
     Row(
-        modifier = Modifier.fillMaxWidth().height(26.dp),
+        modifier = Modifier.fillMaxWidth().height(32.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)),
+            Modifier.size(20.dp).clip(OsShapes.xs),
             contentAlignment = Alignment.Center,
         ) {
             if (icon != null) {
                 Image(
                     bitmap = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)),
+                    modifier = Modifier.size(20.dp).clip(OsShapes.xs),
                 )
             } else {
-                Box(Modifier.fillMaxSize().background(c.cardAlt), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().background(c.fill), contentAlignment = Alignment.Center) {
                     Text(
                         text = name.take(1).uppercase(),
-                        style = OsText.micro,
-                        color = c.textSecondary,
+                        style = OsType.micro,
+                        color = c.text2,
                         maxLines = 1,
                     )
                 }
             }
         }
-        Spacer(Modifier.width(9.dp))
+        Spacer(Modifier.width(OsSpace.s))
         Text(
             text = name,
-            style = OsText.value,
-            color = c.textPrimary,
-            fontWeight = FontWeight.Normal,
+            style = OsType.body2,
+            color = c.text1,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(OsSpace.s))
         Text(
             text = "%.1f%%".format(percent),
-            style = OsText.caption,
-            color = c.textSecondary,
+            style = OsType.body2Strong,
+            color = c.text2,
             maxLines = 1,
         )
     }

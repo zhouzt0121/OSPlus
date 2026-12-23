@@ -1,5 +1,7 @@
 package com.osplus.tools.ui.screen
 
+import com.osplus.tools.ui.theme.OsType
+import com.osplus.tools.ui.theme.osColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -22,28 +24,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.osplus.tools.core.CpuDataSource
 import com.osplus.tools.core.GpuDataSource
 import com.osplus.tools.ui.components.ActionButton
-import com.osplus.tools.ui.components.CardSectionLabel
+import com.osplus.tools.ui.components.CardTitle
 import com.osplus.tools.ui.components.ChartColors
 import com.osplus.tools.ui.components.ChoiceChip
 import com.osplus.tools.ui.components.CoreBarsChart
 import com.osplus.tools.ui.components.InfoRow
 import com.osplus.tools.ui.components.MetricChartCard
 import com.osplus.tools.ui.components.NoticeBanner
-import com.osplus.tools.ui.components.SectionCard
+import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.SwitchRow
 import com.osplus.tools.ui.components.UsageBar
 import com.osplus.tools.ui.components.axisSpanLabel
 import com.osplus.tools.ui.components.downsample
 import com.osplus.tools.ui.components.spanText
 import com.osplus.tools.vm.DeviceViewModel
-import com.osplus.tools.ui.components.LiquidGlassColors
-import com.osplus.tools.ui.components.LiquidNavTabs
-import com.osplus.tools.ui.components.LiquidSlider
-import com.osplus.tools.ui.liquid.LiquidButton
-import com.kyant.backdrop.backdrops.emptyBackdrop
-import top.yukonga.miuix.kmp.basic.Text
-import com.osplus.tools.ui.components.bottomBarContentPadding
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.osplus.tools.ui.components.SegmentedTabs
+import com.osplus.tools.ui.components.OsSlider
+import com.osplus.tools.ui.components.OsButton
+import com.osplus.tools.ui.components.OsButtonStyle
+import com.osplus.tools.ui.components.Text
+import com.osplus.tools.ui.components.pageContentPadding
+import com.osplus.tools.ui.components.Tone
+import com.osplus.tools.ui.components.SkeletonCard
 
 /** CPU 详情：实时负载、核心簇频率、调速器切换与频率挡位锁定 */
 @Composable
@@ -93,11 +95,11 @@ fun CpuDetailScreen(vm: DeviceViewModel) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
+        contentPadding = pageContentPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 3.dp)) {
                     MetricChartCard(
                         title = "总占用",
@@ -118,15 +120,13 @@ fun CpuDetailScreen(vm: DeviceViewModel) {
         }
 
         item {
-            SectionCard() {
+            // 簇信息还没读到时显示骨架占位（DESIGN.md：不用「读取中…」文字）
+            if (cpu.clusters.isEmpty()) {
+                SkeletonCard(lines = 4)
+                return@item
+            }
+            OsCard() {
                 Column(Modifier.padding(vertical = 3.dp)) {
-                    if (cpu.clusters.isEmpty()) {
-                        Text(
-                            text = "读取中…",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onBackgroundVariant,
-                        )
-                    }
                     cpu.clusters.forEach { cluster ->
                         InfoRow(
                             label = cluster.name,
@@ -156,9 +156,9 @@ fun CpuDetailScreen(vm: DeviceViewModel) {
         }
 
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    CardSectionLabel("CPU 调速器（Governor）")
+                    CardTitle("CPU 调速器（Governor）")
                     Spacer(Modifier.height(10.dp))
                     if (!freqEditable) {
                         NoticeBanner(caps.reasonForFreqControl())
@@ -168,8 +168,8 @@ fun CpuDetailScreen(vm: DeviceViewModel) {
                     if (governors.isEmpty()) {
                         Text(
                             text = "未读取到可用调速器",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                            style = OsType.caption,
+                            color = osColors().text2,
                         )
                     } else {
                         FlowRow(
@@ -182,7 +182,7 @@ fun CpuDetailScreen(vm: DeviceViewModel) {
                                     text = gov,
                                     selected = gov == currentGov,
                                     enabled = freqEditable,
-                                    // 原版 isInteractive=false 不拦截点击，守卫写在 onClick 里
+                                    // 3.0.0：OsButton 禁用态自己拦截点击；保留 onClick 内的守卫作为双保险。守卫写在 onClick 里
                                     onClick = {
                                         if (freqEditable) {
                                             val core = coreIndexes.firstOrNull() ?: 0
@@ -198,12 +198,12 @@ fun CpuDetailScreen(vm: DeviceViewModel) {
         }
 
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 5.dp)) {
                     Text(
                         text = "选择要调节的核心",
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        style = OsType.micro,
+                        color = osColors().text2,
                     )
                     Spacer(Modifier.height(8.dp))
                     FlowRow(
@@ -263,19 +263,19 @@ fun CpuDetailScreen(vm: DeviceViewModel) {
                             NoticeBanner(
                                 text = "已恢复自动调频：" +
                                     "${r.appliedMinKhz / 1000} ~ ${r.appliedMaxKhz / 1000} MHz",
-                                accent = ChartColors.gpu,
+                                tone = Tone.Ok,
                             )
                         } else if (r.accepted) {
                             NoticeBanner(
                                 text = "已生效：本簇锁定在 ${r.appliedMaxKhz / 1000} MHz",
-                                accent = ChartColors.gpu,
+                                tone = Tone.Ok,
                             )
                         } else {
                             NoticeBanner(
                                 text = "未生效：请求 ${r.requestedKhz / 1000} MHz，" +
                                     "但内核回读仍为 ${r.appliedMaxKhz / 1000} MHz。" +
                                     "该簇频率被内核或厂商策略接管，cpufreq 写入会被静默忽略。",
-                                accent = ChartColors.power,
+                                tone = Tone.Warn,
                             )
                         }
                     }
@@ -284,8 +284,8 @@ fun CpuDetailScreen(vm: DeviceViewModel) {
                     if (freqOptions.isEmpty()) {
                         Text(
                             text = "该设备未暴露可调频率列表",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                            style = OsType.caption,
+                            color = osColors().text2,
                         )
                     } else {
                         val lastIndex = freqOptions.lastIndex
@@ -299,17 +299,17 @@ fun CpuDetailScreen(vm: DeviceViewModel) {
 
                         Text(
                             text = "频率挡位：" + (target / 1000) + " MHz",
-                            style = MiuixTheme.textStyles.title4,
-                            color = MiuixTheme.colorScheme.onBackground,
+                            style = OsType.metricM,
+                            color = osColors().text1,
                         )
                         Text(
                             text = "第 " + (stepIndex + 1) + " / " + freqOptions.size +
                                 " 挡（" + (freqOptions.first() / 1000) + " ~ " +
                                 (freqOptions.last() / 1000) + " MHz）",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                            style = OsType.micro,
+                            color = osColors().text2,
                         )
-                        LiquidSlider(
+                        OsSlider(
                             value = stepIndex.toFloat(),
                             onValueChange = { stepIndex = it.toInt().coerceIn(0, lastIndex) },
                             valueRange = 0f..lastIndex.toFloat(),
@@ -317,36 +317,34 @@ fun CpuDetailScreen(vm: DeviceViewModel) {
                         )
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // 原版 isInteractive=false 不拦截点击，「不可调频时不执行」的守卫写在 onClick 里
-                            LiquidButton(
+                            // 3.0.0：OsButton 禁用态自己拦截点击；保留 onClick 内的守卫作为双保险。「不可调频时不执行」的守卫写在 onClick 里
+                            OsButton(
                                 onClick = {
                                     if (freqEditable) {
                                         vm.lockCpuFrequency(selectedCore, target)
                                         freqApplyTick++
                                     }
                                 },
-                                backdrop = emptyBackdrop(),
-                                isInteractive = freqEditable,
-                                surfaceColor = LiquidGlassColors.container(),
+                                enabled = freqEditable,
+                                style = OsButtonStyle.Neutral,
                             ) { Text("锁定此挡位") }
-                            LiquidButton(
+                            OsButton(
                                 onClick = {
                                     if (freqEditable) {
                                         vm.restoreCpuAuto(selectedCore)
                                         freqApplyTick++
                                     }
                                 },
-                                backdrop = emptyBackdrop(),
-                                isInteractive = freqEditable,
-                                surfaceColor = LiquidGlassColors.container(),
+                                enabled = freqEditable,
+                                style = OsButtonStyle.Neutral,
                             ) { Text("恢复自动") }
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = "锁定会把该簇上下限同时设为所选挡位，CPU 稳定运行在该频率；" +
                                 "恢复自动则放开为硬件允许的最低~最高。写入后会回读校验，未生效会明确提示。",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                            style = OsType.micro,
+                            color = osColors().text2,
                         )
                     }
                 }
@@ -371,11 +369,11 @@ fun GpuDetailScreen(vm: DeviceViewModel) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
+        contentPadding = pageContentPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 3.dp)) {
                     MetricChartCard(
                         title = "频率",
@@ -405,7 +403,7 @@ fun GpuDetailScreen(vm: DeviceViewModel) {
         }
 
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 3.dp)) {
                     InfoRow("型号", gpu.name.ifBlank { "-" })
                     InfoRow("当前频率", gpuFreq(gpu.curMhz), emphasis = true)
@@ -423,9 +421,9 @@ fun GpuDetailScreen(vm: DeviceViewModel) {
         }
 
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    CardSectionLabel("GPU 调速器")
+                    CardTitle("GPU 调速器")
                     Spacer(Modifier.height(10.dp))
                     if (!rootAvailable) {
                         NoticeBanner("修改 GPU 调速器需要 Root 权限")
@@ -446,7 +444,7 @@ fun GpuDetailScreen(vm: DeviceViewModel) {
                                 text = gov,
                                 selected = gov == gpu.governor,
                                 enabled = rootAvailable,
-                                // 原版 isInteractive=false 不拦截点击，守卫写在 onClick 里
+                                // 3.0.0：OsButton 禁用态自己拦截点击；保留 onClick 内的守卫作为双保险。守卫写在 onClick 里
                                 onClick = { if (rootAvailable) vm.setGpuGovernor(gov) },
                             )
                         }
@@ -456,13 +454,13 @@ fun GpuDetailScreen(vm: DeviceViewModel) {
                         if (applied.equals(req, ignoreCase = true)) {
                             NoticeBanner(
                                 text = "已生效：调速器已切换为 $applied",
-                                accent = ChartColors.gpu,
+                                tone = Tone.Ok,
                             )
                         } else {
                             NoticeBanner(
                                 text = "未生效：请求 $req，但内核回读仍为 ${applied.ifBlank { "空" }}。" +
                                     "该节点被内核或厂商策略接管，写入会被静默忽略。",
-                                accent = ChartColors.power,
+                                tone = Tone.Warn,
                             )
                         }
                     }
@@ -470,17 +468,17 @@ fun GpuDetailScreen(vm: DeviceViewModel) {
                     Text(
                         text = "当前：" + gpu.governor.ifBlank { "不可读" } +
                             "。不同内核支持的调速器不同，无效值不会生效。",
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        style = OsType.micro,
+                        color = osColors().text2,
                     )
                 }
             }
         }
 
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    CardSectionLabel("GPU 频率上限")
+                    CardTitle("GPU 频率上限")
                     Spacer(Modifier.height(10.dp))
                     if (!rootAvailable) {
                         NoticeBanner("修改 GPU 频率需要 Root 权限")
@@ -489,8 +487,8 @@ fun GpuDetailScreen(vm: DeviceViewModel) {
                     if (gpu.availableFreqs.isEmpty()) {
                         Text(
                             text = "该设备未暴露 GPU 可调频率列表",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                            style = OsType.caption,
+                            color = osColors().text2,
                         )
                     } else {
                         var value by remember(gpu.availableFreqs) {
@@ -499,10 +497,10 @@ fun GpuDetailScreen(vm: DeviceViewModel) {
                         Text(
                             // 此处 value 取自 availableFreqs，单位是 Hz
                             text = "上限：" + (value / 1_000_000).toInt() + " MHz",
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onBackground,
+                            style = OsType.body2Strong,
+                            color = osColors().text1,
                         )
-                        LiquidSlider(
+                        OsSlider(
                             value = value,
                             onValueChange = { value = it },
                             valueRange = gpu.availableFreqs.first().toFloat()..gpu.availableFreqs.last().toFloat(),
@@ -514,14 +512,14 @@ fun GpuDetailScreen(vm: DeviceViewModel) {
                             if (applied > 0 && kotlin.math.abs(applied - req) <= req / 10) {
                                 NoticeBanner(
                                     text = "已生效：GPU 上限 " + (applied / 1_000_000) + " MHz",
-                                    accent = ChartColors.gpu,
+                                    tone = Tone.Ok,
                                 )
                             } else {
                                 NoticeBanner(
                                     text = "未生效：请求 " + (req / 1_000_000) +
                                         " MHz，内核回读 " + (applied / 1_000_000) +
                                         " MHz。该节点被内核或厂商策略接管。",
-                                    accent = ChartColors.power,
+                                    tone = Tone.Warn,
                                 )
                             }
                         }
@@ -549,11 +547,11 @@ fun MemDetailScreen(vm: DeviceViewModel) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
+        contentPadding = pageContentPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 3.dp)) {
                     MetricChartCard(
                         title = "占用率",
@@ -578,7 +576,7 @@ fun MemDetailScreen(vm: DeviceViewModel) {
         }
 
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 3.dp)) {
                     InfoRow("总容量", fmtGb(mem.totalKb), emphasis = true)
                     InfoRow("已用", "${fmtGb(mem.usedKb)}（${percent(mem.usedKb, mem.totalKb)}）")
@@ -591,9 +589,9 @@ fun MemDetailScreen(vm: DeviceViewModel) {
         }
 
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    CardSectionLabel("ZRAM 容量调整")
+                    CardTitle("ZRAM 容量调整")
                     Spacer(Modifier.height(10.dp))
                     NoticeBanner(
                         text = "调整会重建 zram 交换分区，可能导致正在使用交换区的应用短暂卡顿，请谨慎操作。",
@@ -617,14 +615,14 @@ fun MemDetailScreen(vm: DeviceViewModel) {
                         } else {
                             "目标容量：%.1f GB".format(sizeGb)
                         },
-                        style = MiuixTheme.textStyles.body2,
+                        style = OsType.body2Strong,
                         color = if (zramEditable) {
-                            MiuixTheme.colorScheme.onBackground
+                            osColors().text1
                         } else {
-                            MiuixTheme.colorScheme.onBackgroundVariant
+                            osColors().text2
                         },
                     )
-                    LiquidSlider(
+                    OsSlider(
                         value = sizeGb,
                         onValueChange = { sizeGb = it },
                         // 下限取 0：0 表示关闭该 zram 交换设备
@@ -653,15 +651,15 @@ fun MemDetailScreen(vm: DeviceViewModel) {
                         } else {
                             "范围 0 ~ 8 GB；0 表示关闭交换分区，其余值会重建为对应容量。"
                         },
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        style = OsType.micro,
+                        color = osColors().text2,
                     )
                 }
             }
         }
 
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 3.dp)) {
                     InfoRow("SWAP 总量", fmtGb(mem.swapTotalKb))
                     InfoRow("SWAP 已用", "${fmtGb(mem.swapUsedKb)}（${"%.0f".format(swapPercent)}%）")
@@ -672,11 +670,11 @@ fun MemDetailScreen(vm: DeviceViewModel) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "swappiness",
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onBackground,
+                        style = OsType.body2Strong,
+                        color = osColors().text1,
                     )
                     var swappiness by remember { mutableStateOf(60f) }
-                    LiquidSlider(
+                    OsSlider(
                         value = swappiness,
                         onValueChange = { swappiness = it },
                         valueRange = 0f..200f,
@@ -688,20 +686,20 @@ fun MemDetailScreen(vm: DeviceViewModel) {
                         if (applied == req) {
                             NoticeBanner(
                                 text = "已生效：swappiness = $applied",
-                                accent = ChartColors.gpu,
+                                tone = Tone.Ok,
                             )
                         } else {
                             NoticeBanner(
                                 text = "未生效：请求 $req，内核回读 ${if (applied >= 0) applied.toString() else "不可读"}。" +
                                     "该节点被内核参数或厂商策略接管。",
-                                accent = ChartColors.power,
+                                tone = Tone.Warn,
                             )
                         }
                     }
                     Text(
                         text = "当前设置 ${swappiness.toInt()}（0~200，越高越倾向使用 SWAP）",
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        style = OsType.micro,
+                        color = osColors().text2,
                     )
                 }
             }

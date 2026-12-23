@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,18 +31,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.osplus.tools.ui.components.ChartColors
 import com.osplus.tools.ui.components.NoticeBanner
-import com.osplus.tools.ui.components.SectionCard
+import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.SwitchRow
 import com.osplus.tools.ui.components.UsageBar
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.theme.OsShapes
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
 import com.osplus.tools.vm.DeviceViewModel
 import kotlinx.coroutines.delay
-import com.osplus.tools.ui.components.LiquidGlassColors
-import com.osplus.tools.ui.components.bottomBarContentPadding
-import com.osplus.tools.ui.liquid.LiquidButton
-import com.kyant.backdrop.backdrops.emptyBackdrop
-import top.yukonga.miuix.kmp.basic.Text
+import com.osplus.tools.ui.components.pageContentPadding
+import com.osplus.tools.ui.components.OsButton
+import com.osplus.tools.ui.components.OsButtonStyle
+import com.osplus.tools.ui.components.Text
 
 /** 进程详情：全量进程列表、按 CPU/内存排序、强制停止与结束进程 */
 @Composable
@@ -89,11 +88,11 @@ fun ProcessDetailScreen(vm: DeviceViewModel) {
                     }
                 }
             },
-        contentPadding = bottomBarContentPadding(),
+        contentPadding = pageContentPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 2.dp)) {
                     SwitchRow(
                         label = "自动刷新",
@@ -105,14 +104,13 @@ fun ProcessDetailScreen(vm: DeviceViewModel) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = if (sortByCpu) "按 CPU 占用排序" else "按内存占用排序",
-                            style = OsText.caption,
-                            color = c.textSecondary,
+                            style = OsType.caption,
+                            color = c.text2,
                             modifier = Modifier.weight(1f),
                         )
-                        LiquidButton(
+                        OsButton(
                             onClick = { sortByCpu = !sortByCpu },
-                            backdrop = emptyBackdrop(),
-                            surfaceColor = LiquidGlassColors.container(),
+                            style = OsButtonStyle.Neutral,
                         ) {
                             Text(if (sortByCpu) "内存" else "CPU")
                         }
@@ -126,7 +124,7 @@ fun ProcessDetailScreen(vm: DeviceViewModel) {
         }
 
         items(sorted.take(120), key = { it.pid }) { p ->
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 2.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         val icon = p.packageName?.let { icons[it] }
@@ -136,21 +134,21 @@ fun ProcessDetailScreen(vm: DeviceViewModel) {
                                 contentDescription = null,
                                 modifier = Modifier
                                     .size(30.dp)
-                                    .clip(RoundedCornerShape(9.dp)),
+                                    .clip(OsShapes.s),
                             )
                             Spacer(Modifier.width(10.dp))
                         }
                         Text(
                             text = p.name,
-                            style = OsText.value,
-                            color = c.textPrimary,
+                            style = OsType.body2Strong,
+                            color = c.text1,
                             modifier = Modifier.weight(1f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "%.1f%%".format(p.cpuPercent),
-                            style = OsText.metricSmall,
+                            style = OsType.metricM,
                             color = if (p.cpuPercent > 50f) ChartColors.power else ChartColors.cpu,
                         )
                     }
@@ -163,28 +161,26 @@ fun ProcessDetailScreen(vm: DeviceViewModel) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = "PID ${p.pid} · ${p.user} · 内存 ${p.rssKb / 1024} MB · 状态 ${p.state}",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     p.packageName?.let { pkg ->
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // 原版 isInteractive=false 不拦截点击，「无 Root 不执行」的守卫写在 onClick 里
-                            LiquidButton(
+                            // 3.0.0：OsButton 禁用态自己拦截点击；保留 onClick 内的守卫作为双保险。「无 Root 不执行」的守卫写在 onClick 里
+                            OsButton(
                                 onClick = { if (rootAvailable) vm.forceStop(pkg) },
-                                backdrop = emptyBackdrop(),
-                                isInteractive = rootAvailable,
-                                surfaceColor = LiquidGlassColors.container(),
+                                enabled = rootAvailable,
+                                style = OsButtonStyle.Neutral,
                             ) {
                                 Text("强制停止")
                             }
-                            LiquidButton(
+                            OsButton(
                                 onClick = { if (rootAvailable) vm.killProcess(p.pid) },
-                                backdrop = emptyBackdrop(),
-                                isInteractive = rootAvailable,
-                                surfaceColor = LiquidGlassColors.container(),
+                                enabled = rootAvailable,
+                                style = OsButtonStyle.Neutral,
                             ) {
                                 Text("结束进程")
                             }

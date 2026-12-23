@@ -41,9 +41,9 @@ class FpsRecordTest {
 
     @Test
     fun `column count equals base plus per core fields`() {
-        // 9 个基础列（含 2.6.x 新增的 fps_sys）+ 每核 2 列 + GPU/内存/功耗/温度 5 列
+        // 9 个基础列（含 2.6.x 新增的 fps_sys）+ 每核 2 列 + GPU/内存/功耗/温度 5 列 + FPS v2 追加 10 列
         val coreCount = 8
-        val expected = 9 + coreCount * 2 + 5
+        val expected = 9 + coreCount * 2 + 5 + 10
         assertEquals(expected, FpsRecord.csvHeader(coreCount).split(',').size)
         assertEquals(expected, sample(coreCount).toCsvRow(coreCount).split(',').size)
     }
@@ -51,7 +51,8 @@ class FpsRecordTest {
     @Test
     fun `null battery temp still keeps last column`() {
         val row = sample(4, temp = null).toCsvRow(4)
-        assertEquals("空温度导出为空字段", "", row.split(',').last())
+        val col = FpsRecord.csvHeader(4).split(',').indexOf("battery_temp_c")
+        assertEquals("空温度导出为空字段", "", row.split(',')[col])
     }
 
     @Test

@@ -35,10 +35,10 @@ import com.osplus.tools.model.MetricSample
 import com.osplus.tools.ui.components.ChartColors
 import com.osplus.tools.ui.components.CoreBarsChart
 import com.osplus.tools.ui.components.Hairline
-import com.osplus.tools.ui.components.LiquidNavTabs
+import com.osplus.tools.ui.components.SegmentedTabs
 import com.osplus.tools.ui.components.MetricChartCard
 import com.osplus.tools.ui.components.NoticeBanner
-import com.osplus.tools.ui.components.SectionCard
+import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.axisSpanLabel
 import com.osplus.tools.ui.components.downsample
 import com.osplus.tools.ui.components.frameRateMax
@@ -46,12 +46,12 @@ import com.osplus.tools.ui.components.frameRateTicks
 import com.osplus.tools.ui.components.panelRefreshHz
 import com.osplus.tools.ui.components.pressable
 import com.osplus.tools.ui.components.spanText
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
 import com.osplus.tools.vm.DeviceViewModel
 import kotlinx.coroutines.delay
-import com.osplus.tools.ui.components.bottomBarContentPadding
-import top.yukonga.miuix.kmp.basic.Text
+import com.osplus.tools.ui.components.pageContentPadding
+import com.osplus.tools.ui.components.Text
 
 /** 趋势观察窗口的候选长度（秒），与采样间隔 1 秒一一对应 */
 private val WindowLabels = listOf("1分", "5分", "15分", "30分")
@@ -115,7 +115,7 @@ fun PerfScreen(vm: DeviceViewModel, onOpen: (OverviewDetail) -> Unit) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
+        contentPadding = pageContentPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (!rootAvailable) {
@@ -124,7 +124,7 @@ fun PerfScreen(vm: DeviceViewModel, onOpen: (OverviewDetail) -> Unit) {
 
         // ---------- 调优入口（置顶：低频高危操作下沉为二级页）----------
         item {
-            SectionCard {
+            OsCard {
                 TuningRow(
                     label = "CPU 频率与调速器",
                     summary = cpu.governors.firstOrNull { it.isNotBlank() } ?: "-",
@@ -157,26 +157,26 @@ fun PerfScreen(vm: DeviceViewModel, onOpen: (OverviewDetail) -> Unit) {
 
         // ---------- 进程摘要（点击进入进程管理）----------
         item {
-            SectionCard(onClick = { onOpen(OverviewDetail.Process) }) {
+            OsCard(onClick = { onOpen(OverviewDetail.Process) }) {
                 if (topProcesses.isEmpty()) {
                     Text(
                         text = if (rootAvailable) "正在读取进程…" else "需要 Root 权限才能读取进程",
-                        style = OsText.caption,
-                        color = c.textTertiary,
+                        style = OsType.caption,
+                        color = c.text3,
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
                 } else {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "进程占用",
-                            style = OsText.value,
-                            color = c.textPrimary,
+                            style = OsType.body2Strong,
+                            color = c.text1,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
                             text = "全部 ${processes.size} ›",
-                            style = OsText.caption,
-                            color = c.primary,
+                            style = OsType.caption,
+                            color = c.accent,
                         )
                     }
                     Spacer(Modifier.height(9.dp))
@@ -193,7 +193,7 @@ fun PerfScreen(vm: DeviceViewModel, onOpen: (OverviewDetail) -> Unit) {
 
         // ---------- 观察窗口选择器（只作用于紧随其后的趋势卡）----------
         item {
-            LiquidNavTabs(
+            SegmentedTabs(
                 items = WindowLabels,
                 selectedIndex = windowIndex,
                 onSelect = { windowIndex = it },
@@ -202,15 +202,15 @@ fun PerfScreen(vm: DeviceViewModel, onOpen: (OverviewDetail) -> Unit) {
 
         // ---------- 趋势 ----------
         item {
-            SectionCard {
+            OsCard {
                 Text(
                     text = if (samples.isEmpty()) {
                         "正在采样…"
                     } else {
                         "窗口 ${spanText(samples.size)} · 每秒 1 次采样"
                     },
-                    style = OsText.micro,
-                    color = c.textTertiary,
+                    style = OsType.micro,
+                    color = c.text3,
                 )
                 Spacer(Modifier.height(10.dp))
                 MetricChartCard(
@@ -286,7 +286,7 @@ fun PerfScreen(vm: DeviceViewModel, onOpen: (OverviewDetail) -> Unit) {
 
         if (coreIndexes.isNotEmpty()) {
             item {
-                SectionCard {
+                OsCard {
                     Column(Modifier.padding(vertical = 4.dp)) {
                         CoreBarsChart(
                             coreIndexes = coreIndexes,
@@ -323,22 +323,22 @@ private fun TuningRow(
     ) {
         Text(
             text = label,
-            style = OsText.value,
-            color = c.textPrimary,
+            style = OsType.body2Strong,
+            color = c.text1,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = summary,
-            style = OsText.caption,
-            color = c.textTertiary,
+            style = OsType.caption,
+            color = c.text3,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = "›",
-            style = OsText.caption,
-            color = c.textTertiary,
+            style = OsType.caption,
+            color = c.text3,
         )
     }
 }

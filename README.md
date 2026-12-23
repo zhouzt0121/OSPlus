@@ -1,9 +1,110 @@
 # OSPlus · Android 性能监视与调优工具
 
-包名 `com.osplus.tools` ｜ 版本 **2.8.1**（versionCode 26）｜ minSdk 33 (Android 13) ｜ targetSdk 36 ｜ compileSdk 37
+包名 `com.osplus.tools` ｜ 版本 **3.1.0**（versionCode 31）｜ minSdk 36 (Android 16) ｜ targetSdk 36 ｜ compileSdk 37 ｜ 界面 **COUI-Kit**（`io.github.itoseo:coui:0.0.1-alpha7`）
 
 完全自研的**本地**性能监视与调优工具。数据全部来自 `/proc`、`/sys` 与系统 API，
 **不做任何云端上报**；涉及内核写入的功能全部经 Root 执行。
+第三方依赖及其许可声明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与 [`licenses/MPL-2.0.txt`](licenses/MPL-2.0.txt)。
+
+## 零、3.1.0 更新要点（更新日志）
+
+> 视觉规范见 [`DESIGN.md`](DESIGN.md)（3.1 设计语言「仪表」，令牌 / 组件 / 信息架构的唯一规范）；
+> 帧率 v2 的方法、口径与已知限制见 [`docs/FPS-v2.md`](docs/FPS-v2.md)。
+
+### 界面：新设计语言「仪表」
+
+- **令牌化**：颜色角色（中性底 + 单一强调色；数据系列色与状态色彻底分开）、字阶（读数最大字阶 + 等宽数字，最小 11sp）、
+  4/8 间距栅格、圆角与形状（`OsShapes`，COUI 平滑圆角）、动效时长全部落在 `ui/theme/Tokens.kt`，
+  页面里不再出现裸 `sp` / 裸色值 / 自定圆角。
+- **新组件**（`ui/components/`）：`Reading` / `MetricHero` 读数、`Gauge` 仪表环与 `Sparkline` 迷你折线（`Gauges.kt`）、
+  `StatusBanner`、`StateCard` / `StateView`（空 / 不可用 / 无 Root，无 Root 带「去授权」直达提权页）、
+  `SkeletonCard` 骨架占位（替代「读取中…」警告条）、`QuickAction`、`RiskTag` / `RootWriteTag`、
+  调优页的提权状态条与分组行（`TuningParts.kt`）。
+- **写入确认面板（带回读）**：调优预设、核心下线、ZRAM 算法、CPUSET、充电限流、冻结等中 / 高风险写入
+  一律先弹 `WriteConfirmSheet`，写清「目标 当前 → 新值」与恢复方式；执行后原地给出**回读结论**
+  （已生效 / 部分未生效 / 未生效 + 逐行 ✓ / ✗），结论来自执行层的真实回读，界面不做乐观假设。
+- **COUI 浮动材质降级**：启动时探测 `CouiFloatingRenderer`（部分 GPU 驱动 / Robolectric 下 Mesh 构造会抛异常），
+  失败则顶栏按钮与底栏整体退回不透明形态，界面结构不变、不再崩溃。
+
+### 信息架构
+
+- 仍是 **总览 / 监测 / 调优 / 记录** 四个一级页 + 顶栏设置。
+- **总览**：清理内存 / 清理交换 / 记录帧率 / 悬浮监视器四个**快捷操作移入正文**（单手可达），顶栏只留设置；
+  「系统负载」（负载 / 网络 / 磁盘 / IO 压力）**移到监测**。
+- **调优**拆成 **处理器 / 内存 / 电源与充电 / 应用 / 系统** 五个区块，每行带当前值摘要与风险标签；
+  **系统开关从设置移入调优 → 系统**；开机自动套用只留在调优。
+- **提权 + 诊断归为一组**「权限与诊断」：提权页底部可直接运行诊断与自检，调优页 / 监测页的无 Root 状态卡直达提权页。
+
+### 帧率 v2
+
+- **按前台应用逐帧测量**：定位前台包的 SurfaceFlinger 图层，读逐帧 present 时间（`dumpsys SurfaceFlinger --latency`），
+  不再测整屏或 OSPlus 自身；常驻一个 su 会话，一轮一次往返。
+- **Rust 解析核心**：`native/fps-core` 处理帧延迟数据、Android 15+ 图层名提取与候选层排序、前台焦点识别；Kotlin JNI 包装器保留等价 fallback，构建与验证见 [`docs/RUST-FPS.md`](docs/RUST-FPS.md)。
+- **降级链**：SF 逐帧 → TimeStats → gfxinfo → 显示控制器（整屏）→ 本应用；每条数据都标注数据源，界面显示当前数据源与降级原因。
+- **逐帧指标**：会话级逐帧帧耗时直接算 P50 / P90 / P95 / P99 与 **1% / 0.1% Low**（v1 用逐秒聚合，会抹平一秒内的波动）。
+- **按刷新率归一化的卡顿**：细微卡顿按实际 vsync 周期判定（LTPO 下刷新率会变），不再写死 16.67 ms。
+- **录制库修复**：`total_frames` 等 v2 列落库（历史卡顿率不再恒为 0）、会话归属到录制期间的主要应用、
+  查询不再关闭共享连接（修复静默丢样本），schema 自动迁移。
+- **历史会话 CSV**：任意历史会话可导出逐秒或逐帧 CSV（不再只能导出内存里的本次录制）。
+- **通知栏「记录」修复**：通知 / 悬浮窗 / 帧率页三个入口统一走录制控制器，先建会话再开捕获，通知发起的录制不再丢数据。
+- **不再退回自测帧率**：悬浮窗、实时通知与总览帧率格在系统帧率不可读时显示「无新帧」（前台静止）或 `--`，
+  不再拿 OSPlus 自己的 Choreographer 帧率顶替；复制的帧率报告附带 v2 维度。
+
+---
+
+## 零·续、3.0.0 更新要点
+
+### 界面：全面换装 COUI-Kit
+
+2.x 的界面由 **Miuix**（文字 / 图标 / 主题）与 **Kyant0 液态玻璃**（按钮 / 开关 / 滑块 / 底栏）拼成。
+3.0.0 统一换成 [COUI-Kit](https://github.com/ItosEO/COUI-Kit)（ColorOS 17「凝光视效」风格的 Compose 组件库），
+两套旧依赖与 `ui/liquid/`、`GlassShaders`、液态玻璃实验室页全部移除。
+
+| 位置 | 2.9.0 | 3.0.0（COUI） |
+|---|---|---|
+| 根布局 | 自绘 Box + 手工 LayerBackdrop ×2 | `Scaffold`（自动录制正文背景、只供给栏位，结构上不可能「采样自身」） |
+| 顶栏 | 自绘 Row + LiquidButton | `TopAppBar`（渐进模糊）+ `TopAppBarButton` / 按钮组 |
+| 底栏 | LiquidBottomTabs | 浮动 `NavigationBar`（renderer 创建失败时退回普通底栏） |
+| 开关 / 滑条 | LiquidToggle / LiquidSlider | COUI `Switch`（可拖动吸附）/ `Slider`（支持分段） |
+| 设置类列表 | 卡片 + 自绘行 | `Group` + `Item` + `Divider` + `Footer`（设置页整页改造） |
+| 确认 / 输入 | 无 | COUI `Dialog` / `InputDialog`（底部弹出） |
+| 数据卡片 / 按钮 | 白卡 + 投影 + 描边 / LiquidButton | COUI 平滑圆角 `CouiShape` 卡片 / 胶囊按钮 + `couiButtonFeedback` 按压反馈 |
+| 配色 | Miuix ColorScheme 派生 | `CouiTheme`（Theme.COUI 冷蓝）；壁纸取色改写 COUI 强调色 |
+
+COUI 没有「普通按钮」「数据卡片」「页内分段控件」这几类组件（它的按钮都是浮动材质，只用于栏位与 FAB），
+这三类用 COUI 的形状、配色与按压反馈组合实现（`ui/components/CouiComponents.kt`、`Common.kt`）。
+
+信息架构保持 2.9.0：**总览 / 监测 / 调优 / 记录** 四个一级页 + 顶栏设置（3.0.0 起每个一级页都能直接进设置），
+二级 / 三级页仍是带**预测性返回**的全屏浮层。
+
+### 新功能
+
+| 功能 | 入口 | 说明 | 风险 |
+|---|---|---|---|
+| **调优预设** | 调优页顶部 | 省电 / 均衡 / 性能。**不**切 powersave / performance 调速器（前者掉帧、后者几分钟就温控降频），而是保留负载跟随调速器，按簇调整上下限：省电上限约 60%、性能下限约 40%，全部吸附到真实挡位并回读 | 谨慎 |
+| **CPU 高级** | 调优 → CPU | 核心上下线（CPU0 拒绝）、CPUSET 分组读写（`/dev/cpuset` 与 cgroup v2）、I/O 调度器切换（所有 sd* LUN） | 高风险 |
+| **ZRAM 压缩** | 调优 → 内存与 ZRAM | 压缩比 / 实际占用 / 压缩流 / 回写设备 / Hybrid·Smart Swap；**压缩算法切换**（swapoff → reset → 写算法 → 恢复容量 → swapon，受 ZRAM 调整闸门约束）；swappiness | 谨慎 |
+| **充电控制** | 调优 → 电源 | 充电电流上限（µA / mA 量级自动判定）、暂停充电（旁路，适配器继续供电）、循环次数与健康度；**充电守护**：电量上限停充（回差 5%）、温度降流（回差 2℃） | 谨慎 |
+| **应用管理** | 调优 → 应用 | 搜索 + 全部 / 用户 / 系统 / 已冻结筛选；冻结方式可选 **挂起**（`pm suspend`）或 **停用**（`pm disable-user`），冻结后 `am force-stop`；系统界面 / 输入法 / GMS 等受保护；单个应用一键全量编译 | 谨慎 |
+| **Dex2Oat 编译** | 调优 → 应用 | `cmd package compile -m speed-profile / speed / everything / verify -f`、`--reset`；第三方 / 全部应用批量编译，可中途停止；触发系统 `bg-dexopt-job` | 谨慎 |
+| **开机自动套用** | 调优 → 自动化、设置 | 重启后重放**最近一次成功应用**的预设、充电限流、ZRAM 算法与 swappiness、I/O 调度器、冻结列表；可「立即执行一次」验证；逐项 ✓ / ✗ 报告持久化 | 常规 |
+| **诊断与自检** | 设置 → 自动化与诊断 | Root / uid / SELinux / 安全上下文 / 内核 / ROM；23 个关键节点普查（一条 su 脚本，区分可读 / 被拒 / 不存在）；9 个数据源真实采样自检（成败 + 耗时）；**导出诊断日志**到 `Android/data/com.osplus.tools/files/osplus_logs/` | — |
+| **帧率 14 维报告** | 记录 → 某次会话 → 分析 | 平均 / 最低 / 最高 / 1% Low / 5% Low / 标准差 / 卡顿 / 严重卡顿 / 卡顿率 / 平均帧耗时 / P95 帧耗时 / 稳定度评分 / 平均 CPU·GPU / 平均温度·功耗，可复制为文本 | — |
+| **风险分级** | 调优页每一行 + 各功能页顶部 | 常规 / 谨慎 / 高风险三级标签。分级只负责提示，真正的保护在执行层（回读、CPU0 拒绝、受保护应用拒绝冻结、闸门） | — |
+
+所有新功能都沿用 2.x 的硬规则：节点存在性只靠 **try-read**、写入一律**回读校验**、长命令走带超时的 `Shell.runLong`。
+
+### 新功能的来源与取舍
+
+新功能的**需求**来自本人 `port/` 工作区（Scene 移植闭包里的 `com.osplus.tools` 层）与《代码盘点》清单，
+**实现全部在 3.0.0 中用 Kotlin 重写**，只依赖系统公开命令与公开 sysfs 节点
+（`pm suspend` / `pm disable-user` / `cmd package compile` / `power_supply` / `cpufreq` / `zram` …）。
+`port/` 中来自第三方闭源应用反编译的代码（`a.*`、`com.omarea.*` 及其直接移植件）**一行都没有使用**，因此以下内容不进入 3.0.0：
+
+- **KrScript 脚本引擎 / 在线模块市场 / Magisk 模块管理 / 文件管理（含磁盘树图）/ 快传 / 自动点击 / 场景自动化（无障碍前台检测、跳过开屏广告）**——均为反编译业务逻辑，没有可独立重写的公开行为规格；
+- **`TreemapView`、`FpsChartView` 两个自绘视图**——port 中注明「直接移植自 com.omarea.ui」，不复用；帧率图表沿用 2.x 自研的 `Charts.kt`；
+- port 的 View 版页面（`ConsoleFragment` / `AppsFragment` / 各 Fragment）只作为交互参考，Compose + COUI 版重新实现；
+  控制台首页的内容已被 2.9.0 的「总览」覆盖，未单独再做一页。
 
 ---
 
@@ -11,10 +112,11 @@
 
 ### 页面总览
 
-**统一顶栏**（左侧标题 + 右侧页面动作）+ 底部悬浮导航分
-**概览 / 性能 / 帧率 / 电源** 四个一级页；**设置**挂在顶栏右侧。
-概览与性能页的卡片可下钻到 **内存 / GPU / CPU / 进程 / 性能调度** 五个二级页，
-设置页另有 **系统开关 / 提权管理 / 预测性返回** 三个三级页。
+**统一顶栏**（COUI `TopAppBar`：左侧标题 + 右侧页面动作）+ 底部浮动导航（COUI `NavigationBar`）分
+**总览 / 监测 / 调优 / 记录** 四个一级页（2.9.0 起按用户任务切分）；**设置**挂在顶栏右侧。
+卡片可下钻到 **内存 / GPU / CPU / 进程 / 性能调度** 五个详情页；调优页另有 3.0.0 新增的
+**CPU 高级 / ZRAM 压缩 / 充电控制 / 应用管理 / Dex2Oat / 开机自动套用** 六个功能页，3.1.0 起**系统开关**也在调优 → 系统；
+设置页另有 **提权管理 + 诊断与自检**（同组「权限与诊断」）/ **预测性返回 / 悬浮窗管理器** 等三级页。
 
 二级页是盖在一级页之上的**全屏浮层**，支持 **Android 预测性返回**：
 从屏幕边缘右滑时，浮层跟手右移、缩角并轻微缩小，下面的一级页实时露出；
@@ -22,12 +124,18 @@
 跟手幅度（位移 / 缩放 / 圆角 / 回弹耗时 / 压暗）在
 **设置 → 预测性返回** 里可实时调整，无需重启。
 
+3.1.0 起界面遵循 [`DESIGN.md`](DESIGN.md) 的「仪表」设计语言（令牌在 `ui/theme/Tokens.kt`，组件在 `ui/components/`）：
+
 | 一级页 | 一句话 |
 |---|---|
-| **概览** | 健康结论条 + 2×2 指标网格（CPU / GPU / 内存圆环 + 帧率折线）+ 设备概况 |
-| **性能** | 进程摘要 + 5 秒~30 分可选时间窗的六条趋势 + 每核柱状图 + 四个调优入口 |
-| **帧率** | 实时 FPS / 帧耗时 / 卡顿计数 + 多档分析窗口 + 录制留档 + 历史回看 + CSV 导出 |
-| **电源** | 电池态势 + **耗电统计录制** + 充电统计 |
+| **总览** | 设备现在怎么样：健康结论英雄卡 → 快捷操作（清内存 / 清交换 / 记录帧率 / 悬浮监视器）→ 2×2 关键指标（CPU / GPU / 内存仪表 + 帧率迷你折线）→ 电池 → 设备概况 |
+| **监测** | 现在发生了什么（只读）：时间窗分段 → 六条趋势 → 各核心 → 进程 Top 5 → 系统负载 → 详情入口 → 悬浮监视器 |
+| **调优** | 我想调整设备表现：提权状态条 → 调优预设 → 处理器 / 内存 / 电源与充电 / 应用 / 系统 五个区块，每行带风险分级；中高风险写入走确认面板并回读 |
+| **记录** | 刚才发生了什么：帧率会话（FPS v2 实时卡、14 维报告 + v2 维度、逐帧分析、CSV 导出）、耗电统计、充电统计 |
+
+帧率的采集方法与指标口径见 [`docs/FPS-v2.md`](docs/FPS-v2.md)。
+
+> 下表「各页能力」中的「概览 / 性能 / 帧率 / 电源」是 2.8 时代的页名，能力在 2.9.0 已按上表重新归入四个一级页，内容仍然有效。
 
 ### 各页能力
 
@@ -74,7 +182,13 @@
 | 限 GPU 频率上限 | GPU 详情 | 生效，带回读校验 |
 | 调 ZRAM 容量 / swappiness | 内存详情 | ZRAM 默认**上锁**，需先开「允许调整」；0 = 关闭交换分区 |
 | 改系统开关 / 动画速度 | 系统开关 | 写入 `settings` 成功即回读一致；但**部分开关 ColorOS 不响应**（见「已知限制」第 9 条） |
-| 改 Uperf / A-SOUL 策略 | 性能 → 性能调度 | 只读写模块自己的配置文件，不替代模块 |
+| 改 Uperf / A-SOUL 策略 | 调优 → 性能调度 | 只读写模块自己的配置文件，不替代模块 |
+| 一键省电 / 均衡 / 性能（3.0.0） | 调优页顶部「调优预设」 | 按簇改上下限、保留调速器；被温控 / 厂商调度覆盖时日志标 ✗ |
+| 下线核心 / 改 CPUSET / 换 I/O 调度（3.0.0） | 调优 → CPU 高级 | 高风险；CPU0 不可下线 |
+| 换 ZRAM 压缩算法（3.0.0） | 调优 → ZRAM 压缩 | 需重建交换分区；受 ZRAM 调整闸门约束 |
+| 限充电电流 / 暂停充电 / 电量上限 / 温度降流（3.0.0） | 调优 → 充电控制 | 节点因机型而异，读不到的能力不显示控件；守护只在进程存活时生效 |
+| 冻结 / 解冻应用、编译应用（3.0.0） | 调优 → 应用管理 / Dex2Oat | 挂起或停用二选一；受保护应用拒绝冻结 |
+| 重启后保持调优（3.0.0） | 调优 → 开机自动套用 | 只重放「全部回读成功」过的配置 |
 
 ### 记
 
@@ -345,32 +459,35 @@ val viewing = viewingSamples.isNotEmpty()
 > 教训：两套数据源混用时，UI 里每处引用都要问一遍「这里该是哪一个」。
 > 漏几处就会表现为「一半有数据一半空」，比全空更难排查。
 
-### 16. 液态玻璃：原版组件的换装与适配
+### 16. COUI-Kit：换装与适配（3.0.0）
 
-全部玻璃控件都是 Kyant0 **AndroidLiquidGlass** 的移植件（`ui/liquid/`，源码逻辑保持原样）；
-`ui/components/LiquidGlass.kt` 只做**适配层**，不参与渲染。
+> 2.x 的液态玻璃适配经验（空 backdrop 补底色、`isInteractive` 不拦截点击、动作组胶囊跟随）随组件一起退役，
+> 记录保留在 Git 历史（2.9.0 的本节）。
 
-**为什么必须有适配层**：原版签名与本工程的三处约束不一致，而约定是**不改上游文件**。
+**栏位采样交给 COUI Scaffold**。2.x 最大的坑是 Kyant `LayerBackdrop`：同一实例被两处绑定、
+或底栏位于自己采样的录制子树内，都会让 RenderNode 树自引用，RenderThread 栈溢出直接 SIGSEGV。
+COUI `Scaffold` 录制「正文视口 + containerColor」，只把源提供给 `topBar` / `bottomBar` / `floatingActionButton`
+槽位，**正文子树拿不到默认源**——结构上就不会出现「组件采样自身」，根布局里不再有任何手工 backdrop。
 
-| 差异 | 适配层的处理 |
+**一级页与浮层各一个 Scaffold**。预测性返回要求一级页常驻底层（让开时不露底），
+所以底层是一级页 Scaffold（顶栏 + 浮动底栏），浮层是另一个只带顶栏的 Scaffold，
+外层 `graphicsLayer` 只做变换；进度仍在 lambda 内读取（§17.2）。
+
+**正文 Padding 下发**。COUI 栏位是浮动的、高度实测；Scaffold 返回的 Padding 经
+`LocalScaffoldPadding` 传给 `bottomBarContentPadding()`，所有页面的 LazyColumn 不需要改动就能让出顶栏与底栏。
+
+**COUI 没有的组件用 COUI 的语言补齐**：
+
+| 需要 | 做法 |
 |---|---|
-| 卡片内控件拿不到根 `backdrop` | 统一传 `emptyBackdrop()`，并补一层官方容器色——空 backdrop 没有可折射的内容，不补色按钮会退化成一行普通文字，完全看不出可点 |
-| 原版没有 `enabled`，且 `isInteractive = false` **不拦截点击** | 禁用视觉用 `modifier.alpha()`；「无 Root 不执行」这类守卫必须写在 `onClick` 里，不能指望 `isInteractive` 拦下来 |
-| 原版把 `selectedTabIndex` / `value()` 当 `remember` 的 key | 用 `rememberUpdatedState` + `remember` 钉死 lambda 身份，否则每次重组都重建内部状态，表现是「拖动松手后不切换」 |
+| 页内按钮 `OsButton` | `CouiCapsuleShape` + 强调色浅底 / 实心 + `couiButtonFeedback`（缩放 + 压暗）；禁用态组件自己拦截点击 |
+| 数据卡片 `OsCard` | `CouiShape(20.dp, 3f)` 平滑圆角，无投影无描边（与 Group 卡片同一曲率） |
+| 页内分段控件 `SegmentedTabs` | COUI 的 `ChipTabRow` 是浮动材质、需要独立采样源，嵌在 LazyColumn 条目里成本过高；改用胶囊轨道 + 动画选中块 |
+| 文字 / 图标 | 与 Miuix 同签名的 `Text` / `Icon`，颜色缺省读 `LocalCouiContentColor`，放进 COUI 插槽自动跟随组件配色 |
+| Group 与数据卡片对齐 | COUI `Group` 自带 16dp 外边距，页面统一 14dp；`bleedHorizontal` 向两侧各撑 2dp |
 
-**按钮没有适配层**：页面内按钮、顶栏圆形 / 胶囊按钮、`ChoiceChip` 一律由调用点**直接引用**
-原版 `LiquidButton`。原版把 `height(48.dp)` 与 `padding(horizontal = 16.dp)` 写死在组件内部，
-外部 modifier 覆盖不了，顶栏图标按钮因此必然被撑成 51×48 的椭圆。解法是给原版加两个
-**带默认值**的参数（`height` / `horizontalPadding`），默认值即原版值；
-顶栏传 `size(36.dp) + height = 36 + horizontalPadding = 0`，正方形加零内边距即得正圆。
-
-**动作组的胶囊要自己跟**：原版胶囊位置**完全**由 `selectedTabIndex` 驱动，动作组恒传 -1
-时胶囊永久停在第一格——点「导出 CSV / 清空记录」会出现「动作执行了、胶囊却不动」。
-适配层补回 `lastPressed` 语义：动作组跟随最近按下的项，选择组仍由外部状态决定。
-
-**着色参数怎么选**：原版 `surfaceColor` 是 `drawRect` 不透明覆盖（设了就永远有底色），
-`tint` 是 `BlendMode.Hue` 染色 + `0.75` alpha 覆盖。空 backdrop 上 Hue 染色无效，
-但 0.75 alpha 覆盖一定有效——所以未选中态用 `tint` 保底可见、选中态用 `surfaceColor` 淡染。
+**浮动组件需要 API 34**：底栏、顶栏按钮、FAB、ChipTab 的 renderer 用 RuntimeShader 创建，
+minSdk 36 满足门槛；底栏 renderer 仍包在 `runCatching` 里，创建失败（图形后端不支持）时退回普通底栏。
 
 ---
 
@@ -535,68 +652,71 @@ HyperOS / OriginOS 等国产 ROM（开关名不同），换机型时先 `setting
 ```
 app/src/main/java/com/osplus/tools/
 ├── MainActivity.kt              # 唯一 Activity，edge-to-edge + 预测性返回 + 请求最高刷新率
-├── OsPlusApplication.kt         # 通知渠道（含历史遗留通道清理）
+├── OsPlusApplication.kt         # 通知渠道；3.0.0 起注册充电守护
 ├── core/
-│   ├── Shell.kt                 # su/sh 执行封装（root 探测缓存、超时、并发读流）
+│   ├── Shell.kt                 # su/sh 执行封装（root 探测缓存、超时、并发读流）+ runLong（长命令）
 │   ├── SystemProbe.kt           # 一次 root 命令采集全部受限节点；census() 节点普查
-│   ├── SystemExtrasDataSource.kt # 负载 / 网络 / 磁盘 IO / IO 压力
-│   ├── CpuDataSource.kt         # CPU 信息、簇识别、增量占用率、频率与调速器、温度语义选取
-│   ├── GpuDataSource.kt         # kgsl / devfreq 多路径探测与频率控制
-│   ├── MemDataSource.kt         # 内存、SWAP、ZRAM（shell glob 列举）、swappiness
-│   ├── BatteryDataSource.kt     # 电池信息 + 能量读数
-│   ├── ProcessDataSource.kt     # root top 全量进程列表
-│   ├── PerfSchedDataSource.kt   # Uperf / A-SOUL 模块的配置读写与进程重启
-│   ├── PowerStatsDataSource.kt  # 「使用情况访问」权限网关
+│   ├── CpuDataSource.kt / GpuDataSource.kt / MemDataSource.kt / BatteryDataSource.kt
+│   ├── ProcessDataSource.kt / ThreadDataSource.kt / SystemExtrasDataSource.kt
 │   ├── SysFpsDataSource.kt      # 系统级帧率（drm measured_fps，四级降级 + 合理性闸门）
 │   ├── FpsWatchStore.kt         # 帧率记录持久化：SQLite 双表（session + history）
-│   ├── SystemTogglesDataSource.kt # settings get/put 类开关定义与读写
-│   ├── LiveMetrics.kt           # 实时指标快照（通知 / 悬浮窗的数据源）
-│   ├── LiveNotif.kt             # 实时任务通知：呈现方式、显示项注册表、保活开关
-│   ├── Preferences.kt           # SharedPreferences
-│   ├── FpsOverlayState.kt       # 悬浮窗开关与不透明度的跨层状态
-│   ├── FpsRecorder.kt           # Choreographer 逐帧统计 + 记录会话状态
-│   ├── PowerRecorder.kt         # 耗电录制：逐秒累积、应用侧加权、功耗与续航计算
-│   ├── PrivilegeMode.kt         # 提权方式枚举（仅 Root）+ 历史存储值兼容
-│   ├── PrivilegeManager.kt      # 通道探测与选择：mode（当前生效）/ selection（用户点选）
-│   ├── PrivilegeBackend.kt      # 提权后端抽象与 Root 实现
-│   ├── PrivilegeLog.kt          # 提权链路日志
-├── model/Models.kt              # 数据模型
-├── vm/DeviceViewModel.kt        # 1 秒采样循环 + 累积趋势缓冲 + 全部控制入口
+│   ├── PerfSchedDataSource.kt / SystemTogglesDataSource.kt
+│   ├── LiveMetrics.kt / LiveNotif.kt / FpsRecorder.kt / PowerRecorder.kt
+│   ├── Privilege*.kt            # 提权（仅 Root）
+│   ├── Preferences.kt           # SharedPreferences（含 3.0.0 新功能偏好）
+│   │   ── 3.0.0 新增 ──
+│   ├── SysfsWriter.kt           # 写入 + 回读校验、选择器节点、try-read 候选
+│   ├── TuningExtras.kt          # 风险分级、调优预设、CPU 高级（上下线 / CPUSET）、I/O 调度
+│   ├── ZramAdvanced.kt          # ZRAM 压缩算法 / mm_stat / 回写 / 厂商增强交换
+│   ├── ChargeControl.kt         # 充电电流上限、暂停充电、电池健康；ChargeGuard 充电守护
+│   ├── AppManager.kt            # 冻结（挂起 / 停用）/ 解冻 / 保护名单；Dex2Oat 编译
+│   ├── BootApply.kt             # 开机自动套用 + 报告
+│   ├── Diagnostics.kt           # 环境探测、节点普查、自检、诊断日志导出
+│   └── FpsReport.kt             # 帧率 14 维报告（纯函数）
+├── model/Models.kt
+├── vm/
+│   ├── DeviceViewModel.kt       # 1 秒采样循环 + 累积趋势缓冲 + 2.x 控制入口
+│   └── ToolsViewModel.kt        # 3.0.0 新功能（按需读取 + 用户触发写入）
 ├── ui/
-│   ├── OsPlusApp.kt             # 根布局：一级页常驻底层 + 路由浮层 + 预测性返回 + 液态玻璃底栏
-│   ├── theme/                   # OsTokens（设计令牌）、Theme
-│   ├── liquid/                  # Kyant0 原版组件移植件：LiquidButton / LiquidBottomTabs /
-│   │                            #   LiquidBottomTab / LiquidToggle / LiquidSlider / LiquidUtils
-│   ├── components/              # Surfaces / LiquidGlass（底栏·开关·滑块的适配层）/
-│   │                            #   GlassShaders / Charts / Navigation / PrivilegeComponents /
-│   │                            #   PredictiveBack（官方 PredictiveBackHandler 封装 + 参数注入）/ Common
-│   └── screen/                  # Overview / Perf / Fps / Power / Settings /
-│                                #   SystemToggles / Privilege / PredictiveBack（动画参数）/
-│                                #   LiquidLab / 详情页 / 性能调度
-├── service/FpsOverlayService.kt # 跨应用监视前台服务：通知 / 悬浮窗 / 保活锚点
-└── receiver/BootReceiver.kt
+│   ├── OsPlusApp.kt             # 根布局：COUI Scaffold（一级页）+ 路由浮层 Scaffold + 预测性返回
+│   ├── theme/                   # Theme（CouiTheme 包装）、OsTokens（从 COUI 主题派生的设计令牌）
+│   ├── components/              # CouiComponents（Text/Icon/OsButton/OsSwitch/OsSlider/Pref*）/
+│   │                            #   Common / Surfaces / Navigation（顶栏按钮）/ Risk / Charts /
+│   │                            #   PredictiveBack / PrivilegeComponents
+│   └── screen/                  # Overview / Monitor / Tuning / Records / Fps* / Power* / Settings /
+│                                #   SystemToggles / Privilege / PredictiveBack / OverlayManager /
+│                                #   详情页 / 性能调度 / ToolScreens（3.0.0 新功能页）
+├── service/                     # FpsOverlayService / MonitorOverlayService（悬浮窗）
+└── receiver/BootReceiver.kt     # 恢复悬浮窗 + 开机自动套用 + 充电守护
 
 app/src/test/java/com/osplus/tools/
-├── DownsampleTest.kt            # 趋势降采样
-├── FpsRecordTest.kt             # 帧率记录与 CSV 行格式
-└── GpuDataSourceTest.kt         # GPU 频率单位判定
+├── DownsampleTest.kt / FpsRecordTest.kt / GpuDataSourceTest.kt
+└── V3FeaturesTest.kt            # 3.0.0：14 维报告、预设吸附、CPU 列表、选择器、mm_stat、
+                                 #   冻结状态解析、充电单位、节点普查解析（13 项）
 ```
-
-**62 个 Kotlin 文件 / 19128 行**（main 59 + test 3）。
 
 ---
 
 ## 五、构建与发布
 
-环境：JDK 17、Android SDK（platform 37 + build-tools 37.0.0）、Gradle 9.7.1、AGP 9.4.1、Kotlin 2.4.20
+环境：JDK 17 或 21、Android SDK（platform `android-37.0` + build-tools 37.0.0 + NDK）、
+Gradle 9.7.1（已附 wrapper）、AGP 9.4.1、Kotlin 2.4.20、COUI-Kit 0.0.1-alpha7（Maven Central）。
+Rust/Cargo 与 `cargo-ndk` 用于构建 FPS native core；COUI-Kit 要求 `compileSdk 37` 与 AGP ≥ 9.1，本工程版本组合与 COUI 官方 Demo 一致。
 
 ```bash
-cd C:/Work/OSPlus
-export JAVA_HOME="C:/Program Files/Amazon Corretto/jdk17.0.20_10"
-/c/Work/gradle/gradle-9.7.1/bin/gradle --no-daemon assembleDebug      # 调试包
-/c/Work/gradle/gradle-9.7.1/bin/gradle --no-daemon assembleRelease    # 发布包
-/c/Work/gradle/gradle-9.7.1/bin/gradle --no-daemon testDebugUnitTest  # 单元测试
+# local.properties 写 sdk.dir=<Android SDK 路径>
+./gradlew --no-daemon assembleDebug          # 调试包 → app/build/outputs/apk/debug/app-debug.apk
+./gradlew --no-daemon testDebugUnitTest      # JVM 单测（9 个测试类 / 65 项；截图测试另跑）
+./gradlew --no-daemon assembleRelease        # 发布包（R8 + 资源压缩）
 ```
+
+- `gradle.properties` 默认 `-Xmx3g`、`workers.max=2`，适合 2 核 / 8 GB 的构建机；本机更强可自行调大。
+- release 签名：存在 `~/.android/debug.keystore` 时用它签名（个人设备直接覆盖安装）；不存在则产出未签名包。
+  2.x 写死的 `C:/Users/Holmes/...` 路径已移除。
+- **在 ARM64 Linux 上构建**：本工程 AGP 9.4.1 默认下载的 aapt2 是 x86_64。可用社区静态编译的 aarch64 aapt2
+  （如 [lzhiyong/android-sdk-tools 35.0.2](https://github.com/lzhiyong/android-sdk-tools/releases/tag/35.0.2)），在**用户级** `~/.gradle/gradle.properties` 加
+  `android.aapt2FromMavenOverride=<aapt2 路径>`，或对单次构建传 `-Pandroid.aapt2FromMavenOverride=<aapt2 路径>`——不要写进工程的 gradle.properties。
+  3.0.0 的调试包即在 aarch64 环境用此方式构建。
 
 > AGP 9 起内置 Kotlin 支持，`org.jetbrains.kotlin.android` 插件必须移除，
 > 仅保留 `org.jetbrains.kotlin.plugin.compose`。
@@ -679,12 +799,25 @@ adb exec-out "run-as com.osplus.tools cat databases/osplus_fps_watch" > fps.db
     或 `settings put secure oplus_third_part_apps_predictive_back 1` 后重启应用。
     详见 §17.5。这是系统级开关，不属于应用缺陷。
 
+13. **（3.0.0）充电控制强依赖机型**。限流、停充节点在不同内核上名称、单位、可写性都不同，
+    且厂商充电策略（如 OPLUS 的 votable）可能在下一次插拔时覆盖写入值。读不到的能力不显示控件，
+    写入后以回读为准。**充电守护**靠动态注册的电池广播工作，进程被冻结 / 杀死后不再生效——
+    需要长期守护请同时开启「实时任务通知」与保活锚点。
+14. **（3.0.0）调优预设可能被温控覆盖**。系统温控（thermal-engine / horae）会在高温时改写
+    `scaling_max_freq`，日志里该簇会显示 ✗ 与实际回读值，这不是写入失败。
+15. **（3.0.0）应用冻结的「已挂起」状态**通过解析 `dumpsys package packages` 获得，
+    不同 Android 版本的输出格式若变化，状态标签可能不准（冻结 / 解冻操作本身不受影响）。
+16. **（3.0.0）Dex2Oat 全量编译**耗时长、占用额外存储；系统在后续 OTA 或后台优化时可能把编译档位改回 speed-profile。
+
 ---
 
 ## 七、相关文档
 
 | 文档 | 内容 |
 |---|---|
-| [`docs/README.md`](docs/README.md) | 液态玻璃悬浮导航栏的完整实现（两层 backdrop、AGSL 折射 SDF 位移场）；实时任务通知的可配置化、通道迁移、后台冻结约束与保活锚点的实测记录 |
+| [`DESIGN.md`](DESIGN.md) | 3.1 设计语言「仪表」：原则、令牌（颜色 / 字阶 / 间距 / 圆角 / 动效）、组件规范、信息架构、页面骨架与视觉验证 |
+| [`docs/FPS-v2.md`](docs/FPS-v2.md) | 帧率 v2：v1 的九个问题、SurfaceFlinger 逐帧方法、Android 15+ 层名、降级链、指标口径、已知限制、真机验证清单 |
+| [`docs/README.md`](docs/README.md) | （2.x 历史文档）液态玻璃悬浮导航栏的实现记录——3.0.0 已换成 COUI-Kit，仅作参考；实时任务通知的可配置化、通道迁移、后台冻结约束与保活锚点的实测记录仍然有效 |
+| [COUI-Kit](https://github.com/ItosEO/COUI-Kit) | 3.0.0 使用的界面组件库（MPL-2.0），组件文档见其 `docs/components/` |
 
 > 2.7.0 起仓库已移除 `dist/`（原为第三方 Magisk 模块的打包交付物，167 个文件，非本工程代码）。

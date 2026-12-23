@@ -1,5 +1,7 @@
 package com.osplus.tools.ui.screen
 
+import com.osplus.tools.ui.theme.OsShapes
+import com.osplus.tools.ui.theme.OsSpace
 import android.content.pm.ApplicationInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,22 +36,21 @@ import com.osplus.tools.core.AsoulState
 import com.osplus.tools.core.PerAppRule
 import com.osplus.tools.core.PerfSchedDataSource
 import com.osplus.tools.core.UperfState
-import com.osplus.tools.ui.components.CardSectionLabel
+import com.osplus.tools.ui.components.CardTitle
 import com.osplus.tools.ui.components.ChoiceChip
 import com.osplus.tools.ui.components.Hairline
 import com.osplus.tools.ui.components.InfoRow
 import com.osplus.tools.ui.components.NoticeBanner
-import com.osplus.tools.ui.components.SectionCard
-import com.osplus.tools.ui.components.glassSurface
+import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.pressable
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
 import com.osplus.tools.vm.DeviceViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import com.osplus.tools.ui.components.bottomBarContentPadding
-import top.yukonga.miuix.kmp.basic.Text
+import com.osplus.tools.ui.components.pageContentPadding
+import com.osplus.tools.ui.components.Text
 
 /** 应用列表项：包名 + 显示名 */
 private data class AppEntry(val pkg: String, val label: String)
@@ -101,8 +101,8 @@ fun PerfSchedScreen(vm: DeviceViewModel) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = pageContentPadding(),
+        verticalArrangement = Arrangement.spacedBy(OsSpace.m),
     ) {
         if (!schedEnabled) {
             item { NoticeBanner(caps.reasonForPerfSched()) }
@@ -145,16 +145,16 @@ fun PerfSchedScreen(vm: DeviceViewModel) {
 @Composable
 private fun UperfStatusCard(uperf: UperfState, refreshing: Boolean) {
     val c = osColors()
-    SectionCard {
-        CardSectionLabel("Uperf Game Turbo")
-        Spacer(Modifier.height(6.dp))
+    OsCard {
+        CardTitle("Uperf Game Turbo")
+        Spacer(Modifier.height(OsSpace.s))
         if (!uperf.installed) {
             Text(
                 text = if (refreshing) "正在检测…" else "未检测到模块，请先刷入 Uperf Game Turbo",
-                style = OsText.caption,
-                color = c.textTertiary,
+                style = OsType.caption,
+                color = c.text3,
             )
-            return@SectionCard
+            return@OsCard
         }
         InfoRow("守护进程", if (uperf.running) "运行中 · PID ${uperf.pid}" else "未运行")
         InfoRow("平台配置", uperf.socName.ifBlank { "未识别" })
@@ -173,21 +173,21 @@ private fun UperfModeCard(
     onPick: (String) -> Unit,
 ) {
     val c = osColors()
-    SectionCard {
-        CardSectionLabel("电源档位")
-        Spacer(Modifier.height(10.dp))
+    OsCard {
+        CardTitle("电源档位")
+        Spacer(Modifier.height(OsSpace.s))
         ChipGrid(
             options = PerfSchedDataSource.UPERF_MODES,
             selected = uperf.mode,
             onPick = onPick,
             enabled = enabled,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(OsSpace.s))
         Text(
             text = "写入 uperf 监听的 cur_powermode.txt，切换即时生效，无需重启。" +
                 "极速与疯狂档会显著提升发热，请自行确认散热条件。",
-            style = OsText.caption,
-            color = c.textTertiary,
+            style = OsType.caption,
+            color = c.text3,
         )
     }
 }
@@ -206,22 +206,22 @@ private fun PerAppCard(
     var expanded by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
 
-    SectionCard {
-        CardSectionLabel("分应用模式")
-        Spacer(Modifier.height(2.dp))
+    OsCard {
+        CardTitle("分应用模式")
+        Spacer(Modifier.height(OsSpace.xxs))
         Text(
             text = "前台命中即切换档位",
-            style = OsText.micro,
-            color = c.textTertiary,
+            style = OsType.micro,
+            color = c.text3,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(OsSpace.s))
 
         if (rules.isEmpty()) {
             Text(
                 text = "暂无规则，所有应用使用上面的全局档位",
-                style = OsText.caption,
-                color = c.textTertiary,
-                modifier = Modifier.padding(vertical = 6.dp),
+                style = OsType.caption,
+                color = c.text3,
+                modifier = Modifier.padding(vertical = OsSpace.s),
             )
         }
 
@@ -262,7 +262,7 @@ private fun PerAppCard(
         )
 
         if (picking) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(OsSpace.s))
             AppPicker(
                 apps = apps,
                 exclude = rules.map { it.target }.toSet(),
@@ -273,12 +273,12 @@ private fun PerAppCard(
             )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(OsSpace.s))
         Text(
             text = "「*」为默认规则（未命中的应用），「-」为息屏规则。保存后立即写回 " +
                 "perapp_powermode.txt，切换应用时生效。",
-            style = OsText.caption,
-            color = c.textTertiary,
+            style = OsType.caption,
+            color = c.text3,
         )
     }
 }
@@ -297,16 +297,16 @@ private fun AsoulCard(
     var expanded by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
 
-    SectionCard {
-        CardSectionLabel("A-SOUL Games Optimization")
-        Spacer(Modifier.height(6.dp))
+    OsCard {
+        CardTitle("A-SOUL Games Optimization")
+        Spacer(Modifier.height(OsSpace.s))
         if (!state.installed) {
             Text(
                 text = "未检测到模块，请先刷入 A-SOUL Games Optimization",
-                style = OsText.caption,
-                color = c.textTertiary,
+                style = OsType.caption,
+                color = c.text3,
             )
-            return@SectionCard
+            return@OsCard
         }
 
         InfoRow("守护进程", if (state.running) "运行中 · PID ${state.pid}" else "未运行")
@@ -317,9 +317,9 @@ private fun AsoulCard(
             emphasis = true,
         )
 
-        Spacer(Modifier.height(12.dp))
-        CardSectionLabel("运行模式")
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(OsSpace.m))
+        CardTitle("运行模式")
+        Spacer(Modifier.height(OsSpace.s))
         ChipGrid(
             options = PerfSchedDataSource.ASOUL_MODES,
             selected = state.mode,
@@ -327,9 +327,9 @@ private fun AsoulCard(
             enabled = enabled,
         )
 
-        Spacer(Modifier.height(12.dp))
-        CardSectionLabel("实时模式")
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(OsSpace.m))
+        CardTitle("实时模式")
+        Spacer(Modifier.height(OsSpace.s))
         ChipGrid(
             options = PerfSchedDataSource.ASOUL_RTS,
             selected = state.rt,
@@ -338,22 +338,22 @@ private fun AsoulCard(
             enabled = enabled,
         )
 
-        Spacer(Modifier.height(12.dp))
-        CardSectionLabel("分游戏覆盖")
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(OsSpace.m))
+        CardTitle("分游戏覆盖")
+        Spacer(Modifier.height(OsSpace.xxs))
         Text(
             text = "未匹配的游戏使用上面的全局值",
-            style = OsText.micro,
-            color = c.textTertiary,
+            style = OsType.micro,
+            color = c.text3,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(OsSpace.s))
 
         if (state.games.isEmpty()) {
             Text(
                 text = "暂无分游戏规则",
-                style = OsText.caption,
-                color = c.textTertiary,
-                modifier = Modifier.padding(vertical = 6.dp),
+                style = OsType.caption,
+                color = c.text3,
+                modifier = Modifier.padding(vertical = OsSpace.s),
             )
         }
 
@@ -396,7 +396,7 @@ private fun AsoulCard(
         )
 
         if (picking) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(OsSpace.s))
             AppPicker(
                 apps = apps,
                 exclude = state.games.map { it.pkg }.toSet(),
@@ -407,12 +407,12 @@ private fun AsoulCard(
             )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(OsSpace.s))
         Text(
             text = "保存后立即重启 AsoulOpt，切换游戏时生效。开启实时模式可能更流畅，" +
                 "但存在卡死风险，建议确认稳定后再长期使用。",
-            style = OsText.caption,
-            color = c.textTertiary,
+            style = OsType.caption,
+            color = c.text3,
         )
     }
 }
@@ -429,9 +429,9 @@ private fun ServiceCard(
     enabled: Boolean,
 ) {
     val c = osColors()
-    SectionCard {
-        CardSectionLabel("服务操作")
-        Spacer(Modifier.height(8.dp))
+    OsCard {
+        CardTitle("服务操作")
+        Spacer(Modifier.height(OsSpace.s))
         ActionRow(
             text = "重启 uperf 进程",
             enabled = uperfInstalled && enabled,
@@ -450,12 +450,12 @@ private fun ServiceCard(
             text = "重新读取状态",
             onClick = onRefresh,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(OsSpace.s))
         Text(
             text = "重启只针对模块的常驻进程，不改变已写入的配置，也不会重复执行开机时的" +
                 "系统统一化步骤。",
-            style = OsText.caption,
-            color = c.textTertiary,
+            style = OsType.caption,
+            color = c.text3,
         )
     }
 }
@@ -471,9 +471,9 @@ private fun ChipGrid(
     columns: Int = 3,
     enabled: Boolean = true,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(OsSpace.s)) {
         options.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(OsSpace.s)) {
                 row.forEach { (id, label) ->
                     ChoiceChip(
                         text = label,
@@ -516,52 +516,52 @@ private fun RuleRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(OsShapes.s)
                 .then(if (enabled) Modifier.pressable(onToggle) else Modifier)
-                .padding(vertical = 11.dp),
+                .padding(vertical = OsSpace.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = OsText.value,
-                    color = c.textPrimary,
+                    style = OsType.body2Strong,
+                    color = c.text1,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = subtitle,
-                    style = OsText.micro,
-                    color = c.textTertiary,
+                    style = OsType.micro,
+                    color = c.text3,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(OsSpace.s))
             Text(
                 text = modeLabel,
-                style = OsText.caption,
-                color = c.primary,
+                style = OsType.caption,
+                color = c.accent,
                 maxLines = 1,
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(OsSpace.s))
             if (enabled) {
                 Text(
                     text = if (expanded) "⌃" else "⌄",
-                    style = OsText.caption,
-                    color = c.textTertiary,
+                    style = OsType.caption,
+                    color = c.text3,
                 )
             }
             if (onDelete != null && enabled) {
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(OsSpace.s))
                 Text(
                     text = "✕",
-                    style = OsText.label,
-                    color = c.textTertiary,
+                    style = OsType.body2,
+                    color = c.text3,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(OsShapes.s)
                         .pressable(onDelete)
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = OsSpace.xs, vertical = OsSpace.xxs),
                 )
             }
         }
@@ -576,14 +576,10 @@ private fun RuleRow(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp)
-                    .glassSurface(
-                        shape = RoundedCornerShape(12.dp),
-                        cornerRadius = 12.dp,
-                        body = c.cardAlt,
-                        concave = true,
-                    )
-                    .padding(10.dp)
+                    .padding(bottom = OsSpace.m)
+                    .clip(OsShapes.m)
+                    .background(c.fill)
+                    .padding(OsSpace.s)
             ) {
                 ChipGrid(
                     options = options,
@@ -609,23 +605,19 @@ private fun ActionRow(
             .fillMaxWidth()
             // 行内动作原本没有任何底色，只有一圈点击区；
             // 换成玻璃表面后它才是一个「看得见的按钮」，而不是一段可点的文字
-            .glassSurface(
-                shape = RoundedCornerShape(10.dp),
-                cornerRadius = 10.dp,
-                body = c.cardAlt,
-                elevation = 1.dp,
-            )
+            .clip(OsShapes.s)
+            .background(c.fill)
             .then(if (enabled) Modifier.pressable(onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = OsSpace.m, vertical = OsSpace.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = text,
-            style = OsText.value,
+            style = OsType.body2Strong,
             color = when {
-                !enabled -> c.textTertiary
-                accent -> c.primary
-                else -> c.textPrimary
+                !enabled -> c.text3
+                accent -> c.accent
+                else -> c.text1
             },
         )
     }
@@ -661,65 +653,65 @@ private fun AppPicker(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.cardAlt)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .clip(OsShapes.m)
+                .background(c.fill)
+                .padding(horizontal = OsSpace.m, vertical = OsSpace.s),
         ) {
             if (keyword.isEmpty()) {
                 Text(
                     text = "搜索应用名或包名…",
-                    style = OsText.value,
-                    color = c.textTertiary,
+                    style = OsType.body2Strong,
+                    color = c.text3,
                 )
             }
             BasicTextField(
                 value = keyword,
                 onValueChange = { keyword = it },
                 singleLine = true,
-                textStyle = OsText.value.copy(color = c.textPrimary),
-                cursorBrush = SolidColor(c.primary),
+                textStyle = OsType.body2Strong.copy(color = c.text1),
+                cursorBrush = SolidColor(c.accent),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(OsSpace.s))
 
         if (apps.isEmpty()) {
             Text(
                 text = "正在读取应用列表…",
-                style = OsText.caption,
-                color = c.textTertiary,
-                modifier = Modifier.padding(vertical = 10.dp),
+                style = OsType.caption,
+                color = c.text3,
+                modifier = Modifier.padding(vertical = OsSpace.s),
             )
         } else if (filtered.isEmpty()) {
             Text(
                 text = "没有匹配的应用",
-                style = OsText.caption,
-                color = c.textTertiary,
-                modifier = Modifier.padding(vertical = 10.dp),
+                style = OsType.caption,
+                color = c.text3,
+                modifier = Modifier.padding(vertical = OsSpace.s),
             )
         } else {
             filtered.forEach { entry ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .pressable { onPick(entry) }
-                        .padding(vertical = 9.dp, horizontal = 4.dp),
+                        .clip(OsShapes.s)
+                        .pressable(onClick = { onPick(entry) })
+                        .padding(vertical = OsSpace.s, horizontal = OsSpace.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = entry.label,
-                            style = OsText.value,
-                            color = c.textPrimary,
+                            style = OsType.body2Strong,
+                            color = c.text1,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = entry.pkg,
-                            style = OsText.micro,
-                            color = c.textTertiary,
+                            style = OsType.micro,
+                            color = c.text3,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

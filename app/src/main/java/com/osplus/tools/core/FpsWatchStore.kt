@@ -6,6 +6,9 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.osplus.tools.model.FpsRecord
 import com.osplus.tools.model.FpsSession
+import com.osplus.tools.core.fps.FpsSource
+import com.osplus.tools.core.fps.FrameBlobCodec
+import com.osplus.tools.core.fps.FrameSessionSummary
 
 /**
  * 帧率记录的持久化存储：SQLite 双表。
@@ -26,6 +29,13 @@ import com.osplus.tools.model.FpsSession
  *         core_loads, core_freqs_khz)
  * ```
  *
+ * **v2（FPS v2）**：表结构与迁移见 [FpsSchema]（加列 + 新表 `frame_chunk`，不动老数据）。
+ * 另外修正一处并发隐患：v1 每次操作都 `writableDatabase.use { }`，**用完即关**。
+ * `SQLiteOpenHelper` 返回的是同一个共享实例——采样协程正在 insert 时，UI 协程的
+ * 查询结束把它关掉，insert 就抛 `attempt to re-open an already-closed object`，
+ * 被 `runCatching` 吞掉 → **静默丢样本 / 列表读成空**。v2 起连接由 helper 持有、开 WAL，
+ * 不再逐次关闭。
+ *
  * 相比 Scene5 的 `fps_watch_log2` 做了三处修正：
  *
  * 1. **`time_end` 真正写入**。Scene5 建了这个字段但从不 UPDATE，会话结束时间
@@ -37,47 +47,23 @@ import com.osplus.tools.model.FpsSession
  */
 class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
 
+    override fun onConfigure(db: SQLiteDatabase) {
+        db.enableWriteAheadLogging()
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL(
-            """
-            create table session(
-              id INTEGER primary key,
-              package_name text,
-              label text,
-              time_begin INTEGER default(-1),
-              time_end INTEGER default(-1),
-              sample_count INTEGER default(0)
-            )
-            """.trimIndent(),
-        )
-        db.execSQL(
-            """
-            create table history(
-              id INTEGER primary key AUTOINCREMENT,
-              time INTEGER,
-              session INTEGER,
-              fps REAL,
-              fps_sys REAL,
-              jank INTEGER,
-              big_jank INTEGER,
-              avg_frame_ms REAL,
-              max_frame_ms REAL,
-              cpu_load REAL,
-              gpu_mhz INTEGER,
-              gpu_load INTEGER,
-              mem_percent REAL,
-              power_mw REAL,
-              battery_temp_c REAL,
-              core_loads text,
-              core_freqs_khz text
-            )
-            """.trimIndent(),
-        )
-        db.execSQL("create index idx_history_session on history(session)")
+        FpsSchema.CREATE_V2.forEach { db.execSQL(it) }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // 单版本起步，暂无迁移。后续加列请在此按版本号分支，不要 drop 用户数据。
+        // 只加列 / 建新表，绝不 drop 用户数据（见 FpsSchema.migrations）
+        db.beginTransaction()
+        try {
+            FpsSchema.migrations(oldVersion, newVersion).forEach { db.execSQL(it) }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     // ---------------- 会话 ----------------
@@ -90,7 +76,7 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     fun createSession(packageName: String?): Long {
         val id = System.currentTimeMillis()
         return runCatching {
-            writableDatabase.use { db ->
+            writableDatabase.let { db ->
                 db.beginTransaction()
                 try {
                     db.insertOrThrow(
@@ -125,7 +111,7 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     fun endSession(sessionId: Long) {
         if (sessionId <= 0L) return
         runCatching {
-            writableDatabase.use { db ->
+            writableDatabase.let { db ->
                 db.execSQL(
                     """
                     update session
@@ -142,9 +128,10 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     /** 全部会话，按开始时间倒序 */
     fun sessions(): List<FpsSession> = runCatching {
         val out = ArrayList<FpsSession>()
-        readableDatabase.use { db ->
+        readableDatabase.let { db ->
             db.rawQuery(
-                "select id, package_name, time_begin, time_end, sample_count from session order by time_begin desc",
+                "select id, package_name, time_begin, time_end, sample_count, $SESSION_V2_SELECT " +
+                    "from session order by time_begin desc",
                 null,
             ).use { c ->
                 while (c.moveToNext()) {
@@ -155,6 +142,10 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                         timeBegin = c.getLong(2),
                         timeEnd = c.getLong(3),
                         sampleCount = c.getInt(4),
+                        source = if (c.isNull(5)) null else c.getString(5),
+                        refreshHz = c.getFloat(6),
+                        layer = if (c.isNull(7)) null else c.getString(7),
+                        summary = readSummary(c, 8),
                     )
                 }
             }
@@ -169,10 +160,11 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
 
     fun deleteSession(sessionId: Long) {
         runCatching {
-            writableDatabase.use { db ->
+            writableDatabase.let { db ->
                 db.beginTransaction()
                 try {
                     db.delete("history", "session = ?", arrayOf(sessionId.toString()))
+                    db.delete("frame_chunk", "session = ?", arrayOf(sessionId.toString()))
                     db.delete("session", "id = ?", arrayOf(sessionId.toString()))
                     db.setTransactionSuccessful()
                 } finally {
@@ -184,10 +176,11 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
 
     fun clearAll() {
         runCatching {
-            writableDatabase.use { db ->
+            writableDatabase.let { db ->
                 db.beginTransaction()
                 try {
                     db.delete("history", null, null)
+                    db.delete("frame_chunk", null, null)
                     db.delete("session", null, null)
                     db.setTransactionSuccessful()
                 } finally {
@@ -203,7 +196,7 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     fun addSample(sessionId: Long, r: FpsRecord) {
         if (sessionId <= 0L) return
         runCatching {
-            writableDatabase.use { db ->
+            writableDatabase.let { db ->
                 db.insert("history", null, ContentValues().apply {
                     put("time", r.timeMs)
                     put("session", sessionId)
@@ -221,6 +214,17 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                     put("battery_temp_c", r.batteryTempC)
                     put("core_loads", r.coreLoads.joinToString(","))
                     put("core_freqs_khz", r.coreFreqsKhz.joinToString(","))
+                    put("total_frames", r.totalFrames)
+                    put("source", r.source)
+                    put("pkg", r.pkg)
+                    put("refresh_hz", r.refreshHz)
+                    put("small_jank", r.smallJank)
+                    put("dropped", r.droppedFrames)
+                    put("stutter_pct", r.stutterPct)
+                    put("ft_p50", r.p50FrameMs)
+                    put("ft_p90", r.p90FrameMs)
+                    put("ft_p95", r.p95FrameMs)
+                    put("ft_p99", r.p99FrameMs)
                 })
             }
         }
@@ -229,12 +233,14 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
     /** 读取某会话的全部采样，按时间正序 */
     fun samples(sessionId: Long): List<FpsRecord> = runCatching {
         val out = ArrayList<FpsRecord>()
-        readableDatabase.use { db ->
+        readableDatabase.let { db ->
             db.rawQuery(
                 """
                 select time, fps, fps_sys, jank, big_jank, avg_frame_ms, max_frame_ms,
                        cpu_load, gpu_mhz, gpu_load, mem_percent, power_mw, battery_temp_c,
-                       core_loads, core_freqs_khz
+                       core_loads, core_freqs_khz,
+                       total_frames, source, pkg, refresh_hz, small_jank, dropped, stutter_pct,
+                       ft_p50, ft_p90, ft_p95, ft_p99
                   from history where session = ? order by time asc
                 """.trimIndent(),
                 arrayOf(sessionId.toString()),
@@ -262,6 +268,17 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
                         batteryTempC = if (c.isNull(12)) null else c.getFloat(12),
                         coreLoads = parseFloats(c.getString(13)),
                         coreFreqsKhz = parseLongs(c.getString(14)),
+                        totalFrames = c.getInt(15),
+                        source = if (c.isNull(16)) null else c.getString(16),
+                        pkg = if (c.isNull(17)) null else c.getString(17),
+                        refreshHz = if (c.isNull(18)) -1f else c.getFloat(18),
+                        smallJank = c.getInt(19),
+                        droppedFrames = c.getInt(20),
+                        stutterPct = c.getFloat(21),
+                        p50FrameMs = c.getFloat(22),
+                        p90FrameMs = c.getFloat(23),
+                        p95FrameMs = c.getFloat(24),
+                        p99FrameMs = c.getFloat(25),
                     )
                 }
             }
@@ -272,6 +289,145 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
         // 用户无法分辨是「这次没录到数据」还是「读取出错了」。
         android.util.Log.e("OSPlusrFps", "samples($sessionId) 读取失败: ${e.message}", e)
         emptyList()
+    }
+
+    // ---------------- FPS v2：会话元数据 / 原始帧 ----------------
+
+    /**
+     * 会话收尾时写入逐帧汇总与元数据。
+     *
+     * `packageName` 传「录制期间出现最多的前台包」：录制多半是在 OSPlus 里点开始的，
+     * 开始那一刻的前台是 OSPlus 自己——v1 因此把绝大多数会话都归到了 com.osplus.tools 名下。
+     */
+    fun finishSession(
+        sessionId: Long,
+        packageName: String?,
+        source: String?,
+        layer: String?,
+        summary: FrameSessionSummary,
+    ) {
+        if (sessionId <= 0L) return
+        runCatching {
+            writableDatabase.let { db ->
+                db.update("session", ContentValues().apply {
+                    if (!packageName.isNullOrBlank()) put("package_name", packageName)
+                    put("schema", 2)
+                    put("source", source)
+                    put("layer", layer)
+                    put("refresh_hz", summary.refreshHz)
+                    put("frame_count", summary.frameCount)
+                    put("avg_fps", summary.avgFps)
+                    put("fps_std", summary.fpsStd)
+                    put("low1_fps", summary.low1Fps)
+                    put("low01_fps", summary.low01Fps)
+                    put("avg_frame_ms", summary.avgFrameMs)
+                    put("ft_p50", summary.p50FrameMs)
+                    put("ft_p90", summary.p90FrameMs)
+                    put("ft_p95", summary.p95FrameMs)
+                    put("ft_p99", summary.p99FrameMs)
+                    put("ft_max", summary.maxFrameMs)
+                    put("small_jank", summary.smallJank)
+                    put("jank", summary.jank)
+                    put("big_jank", summary.bigJank)
+                    put("dropped", summary.droppedFrames)
+                    put("stutter_pct", summary.stutterPct)
+                    put("per_frame", if (summary.perFrame) 1 else 0)
+                }, "id = ?", arrayOf(sessionId.toString()))
+            }
+        }.onFailure { android.util.Log.e("OSPlusrFps", "finishSession($sessionId) 失败: ${it.message}", it) }
+    }
+
+    /** 录制期间出现最多的前台包（排除本应用，除非全程都是本应用） */
+    fun dominantPackage(sessionId: Long, selfPackage: String): String? = runCatching {
+        readableDatabase.rawQuery(
+            "select pkg, count(*) n from history where session = ? and pkg is not null group by pkg order by n desc",
+            arrayOf(sessionId.toString()),
+        ).use { c ->
+            val all = ArrayList<String>()
+            while (c.moveToNext()) all += c.getString(0)
+            all.firstOrNull { it != selfPackage } ?: all.firstOrNull()
+        }
+    }.getOrNull()
+
+    /** 追加一块原始帧（[com.osplus.tools.core.fps.FrameBlobCodec] 编码） */
+    fun addFrameChunk(sessionId: Long, firstNs: Long, blob: ByteArray, frameCount: Int) {
+        if (sessionId <= 0L) return
+        runCatching {
+            writableDatabase.insert("frame_chunk", null, ContentValues().apply {
+                put("session", sessionId)
+                put("first_ns", firstNs)
+                put("frame_count", frameCount)
+                put("data", blob)
+            })
+        }
+    }
+
+    /** 解码某会话的完整帧时间线（present ns, 边界标志），按时间升序拼接 */
+    fun frameTimeline(sessionId: Long): Pair<LongArray, BooleanArray> = runCatching {
+        val ts = ArrayList<LongArray>(); val bd = ArrayList<BooleanArray>()
+        readableDatabase.rawQuery(
+            "select data from frame_chunk where session = ? order by first_ns asc, id asc",
+            arrayOf(sessionId.toString()),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val (p, b) = FrameBlobCodec.decode(c.getBlob(0))
+                if (p.isNotEmpty()) { b[0] = true; ts += p; bd += b } // 块与块之间按不连续处理
+            }
+        }
+        val n = ts.sumOf { it.size }
+        val outP = LongArray(n); val outB = BooleanArray(n)
+        var o = 0
+        ts.indices.forEach { i -> ts[i].copyInto(outP, o); bd[i].copyInto(outB, o); o += ts[i].size }
+        outP to outB
+    }.getOrElse { LongArray(0) to BooleanArray(0) }
+
+    /** 某会话逐秒数据的 CSV（含 FPS v2 列），列定义见 [FpsRecord.csvHeader] */
+    fun sessionCsv(sessionId: Long, coreCount: Int): String {
+        val sb = StringBuilder()
+        sb.append(FpsRecord.csvHeader(coreCount)).append('\n')
+        samples(sessionId).forEach { sb.append(it.toCsvRow(coreCount)).append('\n') }
+        return sb.toString()
+    }
+
+    /** 某会话逐帧 CSV：frame_index, present_ms（相对首帧）, frame_time_ms（边界帧留空） */
+    fun framesCsv(sessionId: Long): String {
+        val (p, b) = frameTimeline(sessionId)
+        val sb = StringBuilder("frame_index,present_ms,frame_time_ms\n")
+        val t0 = p.firstOrNull() ?: return sb.toString()
+        for (i in p.indices) {
+            sb.append(i).append(',').append("%.3f".format((p[i] - t0) / 1e6)).append(',')
+            if (i > 0 && !b[i]) sb.append("%.3f".format((p[i] - p[i - 1]) / 1e6))
+            sb.append('\n')
+        }
+        return sb.toString()
+    }
+
+    private fun readSummary(c: android.database.Cursor, from: Int): FrameSessionSummary? {
+        // from: schema, frame_count, avg_fps, fps_std, low1, low01, avg_ft, p50, p90, p95, p99, max,
+        //       small_jank, jank, big_jank, dropped, stutter, per_frame
+        if (c.isNull(from) || c.getInt(from) < 2) return null
+        var i = from + 1
+        return FrameSessionSummary(
+            frameCount = c.getInt(i++),
+            avgFps = c.getFloat(i++),
+            fpsStd = c.getFloat(i++),
+            low1Fps = c.getFloat(i++),
+            low01Fps = c.getFloat(i++),
+            avgFrameMs = c.getFloat(i++),
+            p50FrameMs = c.getFloat(i++),
+            p90FrameMs = c.getFloat(i++),
+            p95FrameMs = c.getFloat(i++),
+            p99FrameMs = c.getFloat(i++),
+            maxFrameMs = c.getFloat(i++),
+            smallJank = c.getInt(i++),
+            jank = c.getInt(i++),
+            bigJank = c.getInt(i++),
+            droppedFrames = c.getInt(i++),
+            stutterPct = c.getFloat(i++),
+            perFrame = c.getInt(i) == 1,
+            refreshHz = c.getFloat(from - 2),
+            source = FpsSource.fromCode(if (c.isNull(from - 3)) null else c.getString(from - 3)) ?: FpsSource.NONE,
+        )
     }
 
     /**
@@ -305,7 +461,7 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
         var powerSum = 0.0
         var powerCount = 0
         val fpsList = ArrayList<Float>()
-        readableDatabase.use { db ->
+        readableDatabase.let { db ->
             db.rawQuery(
                 "select fps, battery_temp_c, power_mw from history where session = ?",
                 arrayOf(sessionId.toString()),
@@ -379,7 +535,13 @@ class FpsWatchStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null,
 
     companion object {
         private const val DB_NAME = "osplus_fps_watch"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = FpsSchema.VERSION
+
+        /** sessions() 里 v2 元数据的列顺序，与 [readSummary] 的下标约定一致 */
+        private const val SESSION_V2_SELECT =
+            "source, refresh_hz, layer, schema, frame_count, avg_fps, fps_std, low1_fps, low01_fps, " +
+                "avg_frame_ms, ft_p50, ft_p90, ft_p95, ft_p99, ft_max, small_jank, jank, big_jank, " +
+                "dropped, stutter_pct, per_frame"
 
         /** 低于该帧率计入「低帧占比」，与 Scene5 的 45 阈值对齐 */
         const val LOW_FPS_THRESHOLD = 45f

@@ -38,6 +38,7 @@ import com.osplus.tools.core.MonitorState
 import com.osplus.tools.core.Preferences
 import com.osplus.tools.core.ProcessDataSource
 import com.osplus.tools.core.ThreadDataSource
+import com.osplus.tools.core.fps.FpsDisplay
 import com.osplus.tools.model.ThreadEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -255,26 +256,14 @@ class MonitorOverlayService : Service() {
     }
 
     /**
-     * 当前用于显示的**有效帧率**：系统级优先。
+     * 当前用于显示的帧率，与 [FpsOverlayService] 完全同口径（见 [FpsDisplay]）。
      *
-     * 与 [FpsOverlayService.effectiveFps] 完全同口径：悬浮窗盖在别的应用上时，
-     * 本应用自己的 Choreographer 早已不代表屏幕实况，必须优先用系统级实测值。
-     *
-     * **退回自测值前必须过物理闸门**。`FpsRecorder` 走 Choreographer，
-     * 而应用退到后台、自身没有可见窗口时，帧回调不再被 vsync 节流，
-     * 两次回调的间隔会缩到远小于一帧的物理耗时，算出来的「帧率」能到
-     * 500~600（实测 597.8）。这个数字在物理上不可能是屏幕帧率，
-     * 显示出来会被当成真实负载去分析卡顿——比显示「不可读」更糟。
-     *
-     * 因此超过面板上限（[MAX_PLAUSIBLE_FPS]）时一律退回 0，
-     * 由调用方显示成 `--`。
+     * 系统级不可读时**不再**退回 `FpsRecorder` 的 Choreographer 自测值：那个值只反映
+     * OSPlus 自身，应用退到后台后不受 vsync 节流，能飙到 500~600（实测 597.8）。
+     * 前台应用静止显示「无新帧」，其余显示 `--`。
      */
-    private fun effectiveFps(): Float {
-        val sys = LiveMetrics.snapshot.value.sysFps
-        if (sys > 0f) return sys
-        val self = FpsRecorder.sample.value.fps
-        return if (self > 0f && self <= MAX_PLAUSIBLE_FPS) self else 0f
-    }
+    private fun effectiveFps(): FpsDisplay.Reading =
+        FpsDisplay.current(LiveMetrics.snapshot.value.sysFps)
 
     // ─────────────────────────── 各监视器文案 ───────────────────────────
 
@@ -284,10 +273,10 @@ class MonitorOverlayService : Service() {
      * 只放「一眼能看出卡不卡」的三项：CPU 占用、帧率、CPU 结温。
      * 刻意不放内存——内存变化慢，占了宝贵的横向空间却几乎没有信息量。
      */
-    private fun textMini(s: LiveMetrics.Snapshot, fps: Float): String {
+    private fun textMini(s: LiveMetrics.Snapshot, fps: FpsDisplay.Reading): String {
         val cpu = if (s.cpuLoad < 0f) "--" else "%.0f%%".format(s.cpuLoad)
         val temp = thermalCached()?.let { "%.0f°".format(it) } ?: "--"
-        return "$cpu · ${"%.0f".format(fps)}f · $temp"
+        return "$cpu · ${fps.text(unit = "f")} · $temp"
     }
 
     /**
@@ -296,13 +285,13 @@ class MonitorOverlayService : Service() {
      * 与 [FpsOverlayService] 的 LOAD 形态保持同一套字段与同一套「读不到就 `--`」
      * 的约定——同一个数据在两个入口显示成不同口径，用户会怀疑哪个是错的。
      */
-    private fun textLoad(s: LiveMetrics.Snapshot, fps: Float): String = listOf(
+    private fun textLoad(s: LiveMetrics.Snapshot, fps: FpsDisplay.Reading): String = listOf(
         "CPU  ${if (s.cpuLoad < 0f) "--" else "%.0f%%".format(s.cpuLoad)}  " +
             "${if (s.cpuFreqMhz > 0) fmtFreq(s.cpuFreqMhz) else "--"}",
         "GPU  ${if (s.gpuLoad >= 0) "${s.gpuLoad}%" else "--"}  " +
             "${if (s.gpuMhz > 0) fmtFreq(s.gpuMhz) else "--"}",
         "RAM  ${"%.0f%%".format(s.memUsedPercent)}",
-        "FPS  ${"%.0f".format(fps)}",
+        "FPS  ${fps.text()}",
         "PWR  ${if (s.powerMw > 0f) "%.2fW".format(s.powerMw / 1000f) else "--"}",
         "TEMP ${thermalDisplay(s)}",
     ).joinToString("\n")
@@ -317,8 +306,7 @@ class MonitorOverlayService : Service() {
      * 读不到（0）时显示 `--`，而不是 `0.0`：0 FPS 是一个物理上不可能
      * 的读数，显示 0 会被误读成「掉帧到零」。
      */
-    private fun textFps(fps: Float): String =
-        if (fps > 0f) "%.1f".format(fps) else "--"
+    private fun textFps(fps: FpsDisplay.Reading): String = fps.text("%.1f")
 
     /**
      * 温度监视器：CPU 结温 / GPU / 电池。
@@ -853,14 +841,6 @@ class MonitorOverlayService : Service() {
 
         /** 列表类监视器显示的行数上限 */
         private const val MONITOR_ROWS = 6
-
-        /**
-         * 可信帧率上限。
-         *
-         * 与 [com.osplus.tools.core.SysFpsDataSource] 的闸门同值：当前量产面板
-         * 最高 165Hz，留 1.2 倍余量覆盖驱动上报抖动。超过即判定为坏数据。
-         */
-        private const val MAX_PLAUSIBLE_FPS = 200f
 
         /** 判定为「拖动」而非「误触」的位移阈值（像素） */
         private const val DRAG_SLOP = 6f
