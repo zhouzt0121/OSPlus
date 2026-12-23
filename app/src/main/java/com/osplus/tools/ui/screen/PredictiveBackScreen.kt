@@ -18,14 +18,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.osplus.tools.core.Preferences
 import com.osplus.tools.ui.components.ActionButton
-import com.osplus.tools.ui.components.CardSectionLabel
-import com.osplus.tools.ui.components.LiquidNavTabs
+import com.osplus.tools.ui.components.CardTitle
+import com.osplus.tools.ui.components.SegmentedTabs
 import com.osplus.tools.ui.components.NumberInputField
-import com.osplus.tools.ui.components.SectionCard
-import com.osplus.tools.ui.components.bottomBarContentPadding
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.components.OsCard
+import com.osplus.tools.ui.components.pageContentPadding
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
-import top.yukonga.miuix.kmp.basic.Text
+import com.osplus.tools.ui.components.Text
 
 /**
  * 预测性返回动画参数。
@@ -63,13 +63,13 @@ fun PredictiveBackScreen() {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
+        contentPadding = pageContentPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    CardSectionLabel("跟手位移")
+                    CardTitle("跟手位移")
                     Spacer(Modifier.height(8.dp))
                     NumberInputField(
                         label = "位移比例（默认 0.32）",
@@ -87,12 +87,12 @@ fun PredictiveBackScreen() {
                         text = "手势走满时覆盖层右移的距离，按屏幕宽度取比例。" +
                             "调大：底层露出更多、更「跟手」；调小：位移收敛、观感更克制。" +
                             "建议 0.2~0.45。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
 
                     Spacer(Modifier.height(14.dp))
-                    CardSectionLabel("缩放")
+                    CardTitle("缩放")
                     Spacer(Modifier.height(8.dp))
                     NumberInputField(
                         label = "缩小量（默认 0.06）",
@@ -109,12 +109,12 @@ fun PredictiveBackScreen() {
                     Text(
                         text = "覆盖层随进度缩小的幅度（0.06 表示最终缩到 94%）。" +
                             "调大：后退层次更强；调小：偏「平移」。建议 0~0.12，超过 0.15 会显得夸张。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
 
                     Spacer(Modifier.height(14.dp))
-                    CardSectionLabel("圆角")
+                    CardTitle("圆角")
                     Spacer(Modifier.height(8.dp))
                     NumberInputField(
                         label = "圆角上限 / dp（默认 28）",
@@ -129,17 +129,17 @@ fun PredictiveBackScreen() {
                     Text(
                         text = "手势走满时覆盖层四角的圆角半径。静止时恒为 0（不切角），" +
                             "只有真的开始推才长出来。建议 16~40。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
                 }
             }
         }
 
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    CardSectionLabel("取消回弹")
+                    CardTitle("取消回弹")
                     Spacer(Modifier.height(8.dp))
                     NumberInputField(
                         label = "回弹耗时 / 毫秒（默认 200）",
@@ -155,12 +155,12 @@ fun PredictiveBackScreen() {
                         text = "手指拖回原位松手后，覆盖层弹回原位的时长。" +
                             "调大：回弹更柔和但在感上偏慢；调小：干脆利落但可能显生硬。" +
                             "建议 120~350。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
 
                     Spacer(Modifier.height(14.dp))
-                    CardSectionLabel("压暗")
+                    CardTitle("压暗")
                     Spacer(Modifier.height(8.dp))
                     NumberInputField(
                         label = "压暗量（默认 0.12）",
@@ -175,17 +175,17 @@ fun PredictiveBackScreen() {
                     Text(
                         text = "覆盖层让开时的透明度衰减（0.12 表示最终降到 88%）。" +
                             "调大：被推走的层次感更强；调小：更通透。建议 0~0.3。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
                 }
             }
         }
 
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    CardSectionLabel("恢复")
+                    CardTitle("恢复")
                     Spacer(Modifier.height(8.dp))
                     ActionButton(
                         text = "全部恢复默认",
@@ -220,9 +220,9 @@ fun PredictiveBackScreen() {
         }
 
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    CardSectionLabel("说明")
+                    CardTitle("说明")
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "· 改动立即生效，无需重启：参数会在下一次手势开始时重新读取。\n" +
@@ -230,8 +230,8 @@ fun PredictiveBackScreen() {
                             "部分国产 ROM 有独立开关（如 ColorOS 的「第三方应用预测性返回」），" +
                             "关闭时系统不下发手势进度。\n" +
                             "· Android 13 及以下不下发手势进度，此时退化为无跟手的常规返回。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
                 }
             }

@@ -136,6 +136,7 @@ object PrivilegeManager {
             // 于是每采样一轮就跑一遍 `find /sys`（遍历几万个节点），把采样周期拖垮。
             if (chosen != _mode.value) {
                 SysFpsDataSource.reset()
+                RootShellSession.resetFailures()
             }
 
             _mode.value = chosen

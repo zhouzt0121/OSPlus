@@ -47,16 +47,16 @@ import com.osplus.tools.model.AppDrainEntry
 import com.osplus.tools.model.PowerSource
 import com.osplus.tools.model.formatSpan
 import com.osplus.tools.ui.components.ActionButton
-import com.osplus.tools.ui.components.CardSectionLabel
+import com.osplus.tools.ui.components.CardTitle
 import com.osplus.tools.ui.components.ChartColors
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
 import com.osplus.tools.ui.components.InfoRow
 import com.osplus.tools.ui.components.MetricChartCard
 import com.osplus.tools.ui.components.MultiLineChart
 import com.osplus.tools.ui.components.MultiSeries
 import com.osplus.tools.ui.components.NoticeBanner
-import com.osplus.tools.ui.components.SectionCard
+import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.SwitchRow
 import com.osplus.tools.ui.components.TimePoint
 import com.osplus.tools.ui.components.TimeSeriesChart
@@ -66,11 +66,11 @@ import com.osplus.tools.ui.components.axisSpanLabel
 import com.osplus.tools.ui.components.downsample
 import com.osplus.tools.ui.components.spanText
 import com.osplus.tools.vm.DeviceViewModel
-import com.osplus.tools.ui.components.LiquidNavTabs
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import com.osplus.tools.ui.components.bottomBarContentPadding
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.osplus.tools.ui.components.SegmentedTabs
+import com.osplus.tools.ui.components.Icon
+import com.osplus.tools.ui.components.Text
+import com.osplus.tools.ui.components.pageContentPadding
+import com.osplus.tools.ui.components.Tone
 
 /**
  * 电池会话页签（「记录」一级页的子页签）：耗电统计 / 充电统计。
@@ -87,7 +87,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun PowerRecordTab(vm: DeviceViewModel) {
     // 用**本地状态**驱动内容切换，不用 vm.powerTab 直接决定 when 分支。
     //
-    // 原因：`LiquidNavTabs` 的选中态走的是原版 `LiquidBottomTabs` 的索引通道，
+    // 原因：`SegmentedTabs` 的选中态走的是原版 `LiquidBottomTabs` 的索引通道，
     // 而原版只在**内部索引发生变化**时才回调（见 Common.kt 里对动作组那段说明）。
     // 当 ViewModel 里的值与原版内部初值相同时，点击不会产生「变化」→ 回调不触发 →
     // 内容不切换。表现就是用户看到的「页签点了没反应 / 内容与高亮对不上」。
@@ -104,7 +104,7 @@ fun PowerRecordTab(vm: DeviceViewModel) {
     val tabs = remember { listOf("耗电统计", "充电统计") }
 
     Column(Modifier.fillMaxSize()) {
-        LiquidNavTabs(
+        SegmentedTabs(
             items = tabs,
             selectedIndex = tab.coerceIn(0, tabs.lastIndex),
             onSelect = {
@@ -167,14 +167,14 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
+        contentPadding = pageContentPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // ---------------- 录制控制 ----------------
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 2.dp)) {
-                    CardSectionLabel("耗电录制")
+                    CardTitle("耗电录制")
                     Spacer(Modifier.height(6.dp))
                     SwitchRow(
                         label = if (recording) "正在录制" else "开始录制",
@@ -202,7 +202,7 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                     }
                     if (copied) {
                         Spacer(Modifier.height(8.dp))
-                        NoticeBanner(text = "已复制到剪贴板", accent = ChartColors.gpu)
+                        NoticeBanner(text = "已复制到剪贴板", tone = Tone.Ok)
                     }
                     if (chargingNow) {
                         Spacer(Modifier.height(8.dp))
@@ -214,7 +214,7 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
 
         // ---------------- 使用过程 ----------------
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 3.dp)) {
                     if (samples.isEmpty()) {
                         Text(
@@ -223,8 +223,8 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                             } else {
                                 "点击上方「开始录制」，曲线会随录制时长实时延长（可自动扩展）。"
                             },
-                            style = OsText.label,
-                            color = c.textSecondary,
+                            style = OsType.body2,
+                            color = c.text2,
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
                     } else {
@@ -233,8 +233,8 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = "使用过程",
-                                    style = OsText.label,
-                                    color = c.textPrimary,
+                                    style = OsType.body2,
+                                    color = c.text1,
                                     maxLines = 1,
                                 )
                                 Spacer(Modifier.height(1.dp))
@@ -242,8 +242,8 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                                     text = "录制时长 ${formatSpan(summary.durationMs)}" +
                                         " ｜ 采样 ${samples.size} 条" +
                                         " ｜ 时间轴 0 ~ ${axisMinutes(summary.durationMs)}",
-                                    style = OsText.micro,
-                                    color = c.textSecondary,
+                                    style = OsType.micro,
+                                    color = c.text2,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -252,7 +252,7 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     text = "${last?.levelPercent ?: 0}",
-                                    style = OsText.metricSmall,
+                                    style = OsType.metricM,
                                     color = ChartColors.power,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -260,8 +260,8 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                                 Spacer(Modifier.width(2.dp))
                                 Text(
                                     text = "%",
-                                    style = OsText.micro,
-                                    color = c.textSecondary,
+                                    style = OsType.micro,
+                                    color = c.text2,
                                     modifier = Modifier.padding(bottom = 3.dp),
                                 )
                             }
@@ -321,8 +321,8 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 text = "能量为按设计容量折算值（本机未上报 ENERGY_COUNTER）",
-                                style = OsText.micro,
-                                color = c.textTertiary,
+                                style = OsType.micro,
+                                color = c.text3,
                             )
                         }
                     }
@@ -332,9 +332,9 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
 
         // ---------------- 功耗 & 续航 ----------------
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 3.dp)) {
-                    CardSectionLabel("功耗与续航")
+                    CardTitle("功耗与续航")
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         CoreMetric(
@@ -372,8 +372,8 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                     Text(
                         text = "计算来源：$sourceText\n" +
                             "Android 没有原生的「功耗」接口，这里的数值全部是算出来的。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
                     if (samples.isNotEmpty() && !summary.reliable) {
                         Spacer(Modifier.height(8.dp))
@@ -392,11 +392,11 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
 
         // ---------------- 使用场景 ----------------
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 3.dp)) {
-                    CardSectionLabel("使用场景")
+                    CardTitle("使用场景")
                     Spacer(Modifier.height(8.dp))
-                    LiquidNavTabs(
+                    SegmentedTabs(
                         items = listOf("曲线图", "列表"),
                         selectedIndex = sceneView,
                         onSelect = { sceneView = it },
@@ -416,16 +416,16 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                             } else {
                                 "开始录制后，这里会列出本次记录期间各应用的耗电明细。"
                             },
-                            style = OsText.label,
-                            color = c.textSecondary,
+                            style = OsType.body2,
+                            color = c.text2,
                         )
                     } else if (sceneView == 0) {
                         if (cpuSeries.isEmpty()) {
                             Text(
                                 text = "曲线图需要 Root：无 Root 时读不到各进程的 CPU 占用，" +
                                     "无法绘制按应用的曲线。可切到「列表」查看活跃时长。",
-                                style = OsText.label,
-                                color = c.textSecondary,
+                                style = OsType.body2,
+                                color = c.text2,
                             )
                         } else {
                             val top = drains.take(PowerRecorder.MAX_SERIES)
@@ -450,8 +450,8 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                                 text = "纵轴为各应用的 CPU 占用（%）。Android 没有按应用的功率接口，" +
                                     "CPU 是唯一能拿到的时间序列代理指标——它抓得到「谁在烧 CPU」，" +
                                     "抓不到「谁在后台唤醒」。",
-                                style = OsText.micro,
-                                color = c.textTertiary,
+                                style = OsType.micro,
+                                color = c.text3,
                             )
                         }
                     } else {
@@ -468,8 +468,8 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                             } else {
                                 "无 Root 时退化为按前台活跃时长加权，占比会偏向「用得久」而非「用得狠」。"
                             }) + "\n活跃时长取自系统 UsageStats，它是定期落盘的，短录制内可能尚未刷新。",
-                            style = OsText.micro,
-                            color = c.textTertiary,
+                            style = OsType.micro,
+                            color = c.text3,
                         )
                     }
                 }
@@ -499,8 +499,8 @@ private fun BatteryMetric(
             Spacer(Modifier.width(4.dp))
             Text(
                 text = label,
-                style = OsText.micro,
-                color = c.textTertiary,
+                style = OsType.micro,
+                color = c.text3,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -508,8 +508,8 @@ private fun BatteryMetric(
         Spacer(Modifier.height(3.dp))
         Text(
             text = value,
-            style = OsText.value,
-            color = c.textPrimary,
+            style = OsType.body2Strong,
+            color = c.text1,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -529,8 +529,8 @@ private fun CoreMetric(
     Column(modifier) {
         Text(
             text = label,
-            style = OsText.micro,
-            color = c.textTertiary,
+            style = OsType.micro,
+            color = c.text3,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -538,7 +538,7 @@ private fun CoreMetric(
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = value,
-                style = OsText.metricSmall,
+                style = OsType.metricM,
                 color = accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -547,8 +547,8 @@ private fun CoreMetric(
                 Spacer(Modifier.width(2.dp))
                 Text(
                     text = unit,
-                    style = OsText.micro,
-                    color = c.textSecondary,
+                    style = OsType.micro,
+                    color = c.text2,
                     modifier = Modifier.padding(bottom = 2.dp),
                 )
             }
@@ -574,8 +574,8 @@ private fun AppDrainRow(entry: AppDrainEntry, icon: ImageBitmap?) {
             }
             Text(
                 text = entry.label,
-                style = OsText.label,
-                color = c.textPrimary,
+                style = OsType.body2,
+                color = c.text1,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -585,12 +585,12 @@ private fun AppDrainRow(entry: AppDrainEntry, icon: ImageBitmap?) {
                 // 用主色而不是红色：耗电占比是中性读数，
                 // 整页十几个红数字并排时观感像在报故障
                 text = "%.1f%%".format(entry.drainPercent),
-                style = OsText.valueStrong,
-                color = c.primary,
+                style = OsType.metricM,
+                color = c.accent,
             )
         }
         Spacer(Modifier.height(5.dp))
-        UsageBar(fraction = entry.drainPercent / 100f, color = c.primary, barHeight = 5.dp)
+        UsageBar(fraction = entry.drainPercent / 100f, color = c.accent, barHeight = 5.dp)
         Spacer(Modifier.height(5.dp))
         // 活跃时长来自 UsageStats，而 UsageStats 是**定期落盘**的，不是实时值：
         // 短录制里前后两次查询的累计值往往完全相同，差值恒为 0。
@@ -603,8 +603,8 @@ private fun AppDrainRow(entry: AppDrainEntry, icon: ImageBitmap?) {
         }.joinToString(" ｜ ")
         Text(
             text = detail,
-            style = OsText.micro,
-            color = c.textTertiary,
+            style = OsType.micro,
+            color = c.text3,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -624,11 +624,11 @@ private fun ChargeStatsTab(vm: DeviceViewModel) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
+        contentPadding = pageContentPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 3.dp)) {
                     MetricChartCard(
                         title = "整机功耗",
@@ -652,7 +652,7 @@ private fun ChargeStatsTab(vm: DeviceViewModel) {
             }
         }
         item {
-            SectionCard() {
+            OsCard() {
                 Column(Modifier.padding(vertical = 3.dp)) {
                     InfoRow("电量", "${battery.levelPercent}%", emphasis = true)
                     InfoRow("状态", battery.status)

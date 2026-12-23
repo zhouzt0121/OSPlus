@@ -1,0 +1,11 @@
+[package]
+name = "osplus-fps-core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "osplus_fps_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"

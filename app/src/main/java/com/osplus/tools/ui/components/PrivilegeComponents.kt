@@ -13,9 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.osplus.tools.core.PrivilegeCapabilities
 import com.osplus.tools.core.PrivilegeMode
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
-import top.yukonga.miuix.kmp.basic.Text
 
 /**
  * 提权相关的共享组件。
@@ -47,11 +46,11 @@ fun PrivilegeBanner(caps: PrivilegeCapabilities) {
         )
         mode == PrivilegeMode.ROOT -> NoticeBanner(
             text = "已通过 Root 提权，全部控制功能可用。",
-            accent = ChartColors.gpu,
+            tone = Tone.Ok,
         )
         else -> NoticeBanner(
             text = "已通过 ${mode.label} 提权。",
-            accent = ChartColors.cpu,
+            tone = Tone.Info,
         )
     }
 }
@@ -65,15 +64,15 @@ fun PrivilegeBanner(caps: PrivilegeCapabilities) {
 @Composable
 fun PrivilegeCapabilityCard(caps: PrivilegeCapabilities, modifier: Modifier = Modifier) {
     val c = osColors()
-    SectionCard(modifier = modifier) {
+    OsCard(modifier = modifier) {
         Column(Modifier.padding(vertical = 3.dp)) {
-            CardSectionLabel("能力速查")
+            CardTitle("能力速查")
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "按当前模式实际通过的能力。判据是各功能调用的节点路径与 SELinux 上下文，" +
                     "不是按模式名硬编码的假设。",
-                style = OsText.micro,
-                color = c.textTertiary,
+                style = OsType.micro,
+                color = c.text3,
             )
             Spacer(Modifier.height(9.dp))
             CapabilityRow("读取系统节点", caps.canReadSystemNodes)
@@ -83,11 +82,11 @@ fun PrivilegeCapabilityCard(caps: PrivilegeCapabilities, modifier: Modifier = Mo
 
             if (!caps.canWriteSysfs) {
                 Spacer(Modifier.height(10.dp))
-                NoticeBanner(text = caps.reasonForFreqControl(), accent = ChartColors.cpu)
+                NoticeBanner(text = caps.reasonForFreqControl(), tone = Tone.Info)
             }
             if (!caps.canControlPerfSched && caps.available) {
                 Spacer(Modifier.height(8.dp))
-                NoticeBanner(text = caps.reasonForPerfSched(), accent = ChartColors.cpu)
+                NoticeBanner(text = caps.reasonForPerfSched(), tone = Tone.Info)
             }
         }
     }
@@ -104,15 +103,15 @@ private fun CapabilityRow(label: String, ok: Boolean) {
     ) {
         Text(
             text = label,
-            style = OsText.label,
-            color = c.textSecondary,
+            style = OsType.body2,
+            color = c.text2,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(12.dp))
         Text(
             text = if (ok) "可用" else "不可用",
-            style = OsText.value,
-            color = if (ok) ChartColors.gpu else c.textTertiary,
+            style = OsType.body2Strong,
+            color = if (ok) ChartColors.gpu else c.text3,
         )
     }
 }

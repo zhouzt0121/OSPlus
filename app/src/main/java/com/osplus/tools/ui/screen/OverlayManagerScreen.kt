@@ -32,15 +32,15 @@ import com.osplus.tools.core.MonitorState
 import com.osplus.tools.core.Preferences
 import com.osplus.tools.service.MonitorOverlayService
 import com.osplus.tools.ui.components.ActionButton
-import com.osplus.tools.ui.components.CardSectionLabel
-import com.osplus.tools.ui.components.LiquidSlider
+import com.osplus.tools.ui.components.CardTitle
+import com.osplus.tools.ui.components.OsSlider
 import com.osplus.tools.ui.components.NoticeBanner
-import com.osplus.tools.ui.components.SectionCard
+import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.SwitchRow
-import com.osplus.tools.ui.components.bottomBarContentPadding
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.components.pageContentPadding
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
-import top.yukonga.miuix.kmp.basic.Text
+import com.osplus.tools.ui.components.Text
 
 /**
  * 跳转本应用的「悬浮窗权限」系统授权页。
@@ -111,12 +111,12 @@ fun OverlayManagerScreen() {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
+        contentPadding = pageContentPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // ── 权限与服务状态 ─────────────────────────────────────────
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 3.dp)) {
                     if (!overlayGranted) {
                         NoticeBanner(
@@ -139,9 +139,9 @@ fun OverlayManagerScreen() {
                         else -> "正在启动…"
                     }
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        Text("服务状态", style = OsText.label, color = c.textPrimary)
+                        Text("服务状态", style = OsType.body2, color = c.text1)
                         Spacer(Modifier.weight(1f))
-                        Text(status, style = OsText.value, color = c.textSecondary)
+                        Text(status, style = OsType.body2Strong, color = c.text2)
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -166,9 +166,9 @@ fun OverlayManagerScreen() {
 
         // ── 6 个监视器开关 ─────────────────────────────────────────
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 3.dp)) {
-                    CardSectionLabel("监视器")
+                    CardTitle("监视器")
                     Spacer(Modifier.height(4.dp))
                     MonitorKind.entries.forEach { kind ->
                         SwitchRow(
@@ -188,17 +188,17 @@ fun OverlayManagerScreen() {
 
         // ── 外观 ────────────────────────────────────────────────
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    CardSectionLabel("外观")
+                    CardTitle("外观")
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "不透明度 %.0f%%".format(alphaLocal * 100f),
-                        style = OsText.micro,
-                        color = c.textSecondary,
+                        style = OsType.micro,
+                        color = c.text2,
                     )
                     Spacer(Modifier.height(6.dp))
-                    LiquidSlider(
+                    OsSlider(
                         value = alphaLocal,
                         valueRange = MonitorState.MIN_ALPHA..1f,
                         onValueChange = {
@@ -210,8 +210,8 @@ fun OverlayManagerScreen() {
                     Text(
                         text = "6 个窗口共用一个不透明度。低于 30% 时文字在亮色背景上会难以辨认；" +
                             "拖动窗口期间会自动提到 100%，松手恢复。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
                 }
             }
@@ -219,9 +219,9 @@ fun OverlayManagerScreen() {
 
         // ── 位置 ────────────────────────────────────────────────
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    CardSectionLabel("位置")
+                    CardTitle("位置")
                     Spacer(Modifier.height(8.dp))
                     ActionButton(
                         text = "重置全部位置",
@@ -256,8 +256,8 @@ fun OverlayManagerScreen() {
                     Text(
                         text = "窗口可直接拖动摆位，位置自动保存。重置后回到默认落点，" +
                             "并在下次开启窗口时生效。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
                 }
             }
@@ -265,9 +265,9 @@ fun OverlayManagerScreen() {
 
         // ── 说明 ────────────────────────────────────────────────
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    CardSectionLabel("说明")
+                    CardTitle("说明")
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "· 每个监视器都是独立的悬浮窗，可任意组合同时开启。\n" +
@@ -277,8 +277,8 @@ fun OverlayManagerScreen() {
                             "而不是固定读 thermal_zone0——编号由内核注册顺序决定，\n" +
                             "  该节点在部分机型上是 Always-On 子系统，数值偏低。\n" +
                             "· 本管理器与「帧率」页的跨应用实时监视是两套独立开关，可同时开启。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
                 }
             }

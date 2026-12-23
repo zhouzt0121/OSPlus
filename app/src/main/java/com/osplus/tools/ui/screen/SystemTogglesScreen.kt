@@ -1,5 +1,6 @@
 package com.osplus.tools.ui.screen
 
+import com.osplus.tools.ui.theme.OsSpace
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -17,17 +18,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.osplus.tools.core.SystemTogglesDataSource
-import com.osplus.tools.ui.components.CardSectionLabel
+import com.osplus.tools.ui.components.CardTitle
 import com.osplus.tools.ui.components.ChartColors
 import com.osplus.tools.ui.components.ChoiceChip
-import com.osplus.tools.ui.components.LiquidNavTabs
+import com.osplus.tools.ui.components.SegmentedTabs
 import com.osplus.tools.ui.components.NoticeBanner
-import com.osplus.tools.ui.components.SectionCard
+import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.SwitchRow
-import com.osplus.tools.ui.components.bottomBarContentPadding
+import com.osplus.tools.ui.components.pageContentPadding
 import com.osplus.tools.ui.theme.osColors
 import com.osplus.tools.vm.DeviceViewModel
-import top.yukonga.miuix.kmp.basic.Text
+import com.osplus.tools.ui.components.Text
+import com.osplus.tools.ui.theme.OsType
+import com.osplus.tools.ui.components.Tone
 
 /**
  * 系统开关页。
@@ -61,25 +64,25 @@ fun SystemTogglesScreen(viewModel: DeviceViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(bottomBarContentPadding()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(pageContentPadding()),
+        verticalArrangement = Arrangement.spacedBy(OsSpace.m),
     ) {
         notice?.let {
-            NoticeBanner(text = it, accent = ChartColors.cpu)
+            NoticeBanner(text = it, tone = Tone.Info)
         }
 
         // ---------------- 动画 ----------------
-        SectionCard {
-            CardSectionLabel("动画速度")
-            Spacer(Modifier.height(4.dp))
+        OsCard {
+            CardTitle("动画速度")
+            Spacer(Modifier.height(OsSpace.xs))
             Text(
                 text = "同时修改窗口动画、过渡动画、动画时长三个倍率。调快手感更跟手，" +
                     "但部分应用的自定义动画可能出现跳帧。",
-                style = com.osplus.tools.ui.theme.OsText.micro,
-                color = c.textTertiary,
+                style = com.osplus.tools.ui.theme.OsType.micro,
+                color = c.text3,
             )
-            Spacer(Modifier.height(10.dp))
-            LiquidNavTabs(
+            Spacer(Modifier.height(OsSpace.s))
+            SegmentedTabs(
                 items = SystemTogglesDataSource.ANIMATION_SCALES.map { it.second },
                 selectedIndex = SystemTogglesDataSource.ANIMATION_SCALES
                     .indexOfFirst { it.first == scale },
@@ -93,18 +96,18 @@ fun SystemTogglesScreen(viewModel: DeviceViewModel) {
         }
 
         // ---------------- 开发者选项 ----------------
-        SectionCard {
-            CardSectionLabel("开发者选项")
-            Spacer(Modifier.height(4.dp))
+        OsCard {
+            CardTitle("开发者选项")
+            Spacer(Modifier.height(OsSpace.xs))
             // 这些开关本身就在开发者选项里，写进去不会自动出现「开发者选项已开启」，
             // 但读取它们的代码路径与普通开关一致，因此放在这里说明，避免用户困惑
             Text(
                 text = "以下条目对应开发者选项中的同名开关，直接写入即可生效，" +
                     "无需先在设置里打开开发者选项。",
-                style = com.osplus.tools.ui.theme.OsText.micro,
-                color = c.textTertiary,
+                style = com.osplus.tools.ui.theme.OsType.micro,
+                color = c.text3,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(OsSpace.s))
             SystemTogglesDataSource.TOGGLES
                 .filter { it.id in DEV_TOGGLE_IDS }
                 .forEach { def ->
@@ -119,20 +122,20 @@ fun SystemTogglesScreen(viewModel: DeviceViewModel) {
         }
 
         // ---------------- 状态栏图标 ----------------
-        SectionCard {
-            CardSectionLabel("隐藏状态栏图标")
-            Spacer(Modifier.height(4.dp))
+        OsCard {
+            CardTitle("隐藏状态栏图标")
+            Spacer(Modifier.height(OsSpace.xs))
             Text(
                 text = "选中的图标会从状态栏隐藏。该设置是**整体覆盖**——" +
                     "每次改动都会把完整集合写回去，因此不存在「漏选即丢失」的问题。",
-                style = com.osplus.tools.ui.theme.OsText.micro,
-                color = c.textTertiary,
+                style = com.osplus.tools.ui.theme.OsType.micro,
+                color = c.text3,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(OsSpace.m))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(OsSpace.s),
+                verticalArrangement = Arrangement.spacedBy(OsSpace.s),
             ) {
                 SystemTogglesDataSource.ICON_BLACKLIST_ITEMS.forEach { (key, label) ->
                     ChoiceChip(

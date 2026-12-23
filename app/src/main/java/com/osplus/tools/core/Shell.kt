@@ -159,6 +159,23 @@ object Shell {
         }
 
     /**
+     * 提权执行一条**长耗时**命令（3.0.0：dex2oat 编译、ZRAM 重建、批量冻结）。
+     *
+     * 与 [run] 唯一的区别是超时可调：默认 5 秒的闸门对 `cmd package compile`
+     * 或 `swapoff`（要把已换出页全部读回）明显不够，超时会被强制结束并误报失败。
+     * 超时 + 并发读流的保护与 [run] 完全相同（同一个 [runProcess]）。
+     */
+    suspend fun runLong(command: String, timeoutMs: Long): CommandResult =
+        withContext(Dispatchers.IO) {
+            val backend = backendRef.get()
+                ?: return@withContext CommandResult(false, "", "提权通道不可用")
+            if (!backend.isAvailable()) {
+                return@withContext CommandResult(false, "", "提权通道不可用")
+            }
+            backend.run(command, timeoutMs)
+        }
+
+    /**
      * 以指定进程参数执行命令并收集输出。
      *
      * 抽成公开工具方法供三个后端复用，避免各写一份读流逻辑——

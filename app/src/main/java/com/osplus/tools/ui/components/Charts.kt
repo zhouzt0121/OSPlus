@@ -5,6 +5,8 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,9 +44,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
-import top.yukonga.miuix.kmp.basic.Text
+import com.osplus.tools.ui.theme.OsShapes
 
 /**
  * 把长序列等分聚合为至多 [buckets] 个点（每段取均值）。
@@ -217,16 +219,16 @@ fun RingChart(
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             text = value,
-                            style = OsText.metricSmall,
-                            color = c.textPrimary,
+                            style = OsType.metricM,
+                            color = c.text1,
                             maxLines = 1,
                         )
                         if (unit != null) {
                             Spacer(Modifier.width(1.dp))
                             Text(
                                 text = unit,
-                                style = OsText.micro,
-                                color = c.textSecondary,
+                                style = OsType.micro,
+                                color = c.text2,
                                 modifier = Modifier.padding(bottom = 2.dp),
                             )
                         }
@@ -235,8 +237,8 @@ fun RingChart(
                 if (label != null) {
                     Text(
                         text = label,
-                        style = OsText.micro,
-                        color = c.textSecondary,
+                        style = OsType.micro,
+                        color = c.text2,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -272,8 +274,8 @@ fun RingChart(
  *
  * 环心各行由外向内收紧层级：名称用次级灰（它只是索引）、
  * 百分比用主题色加粗（唯一读数，视觉重心）、说明行用三级灰（补充信息）。
- * 百分比沿用 [OsText.metric]（21sp），名称 [OsText.label]（13sp），
- * 说明 [OsText.micro]（10sp）——字号与 1.3.0 的折线卡保持一致，不因换图形而改变字阶。
+ * 百分比沿用 [OsType.metricL]（21sp），名称 [OsType.body2]（13sp），
+ * 说明 [OsType.micro]（10sp）——字号与 1.3.0 的折线卡保持一致，不因换图形而改变字阶。
  *
  * [enabled] 为 false 时表示数值不可读（如 GPU 负载 -1）：画空圈 + 灰字，
  * 而不是画一个 0% 的环——「读不到」和「负载为零」是两回事，
@@ -307,8 +309,8 @@ fun OsMetricRing(
         ) {
             Text(
                 text = label,
-                style = OsText.label,
-                color = c.textSecondary,
+                style = OsType.body2,
+                color = c.text2,
                 maxLines = 1,
                 overflow = TextOverflow.Visible,
             )
@@ -316,16 +318,16 @@ fun OsMetricRing(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = valueText,
-                    style = OsText.metric,
-                    color = if (enabled) accent else c.textTertiary,
+                    style = OsType.metricL,
+                    color = if (enabled) accent else c.text3,
                     maxLines = 1,
                 )
                 if (unit.isNotEmpty()) {
                     Spacer(Modifier.width(1.dp))
                     Text(
                         text = unit,
-                        style = OsText.micro,
-                        color = if (enabled) accent else c.textTertiary,
+                        style = OsType.micro,
+                        color = if (enabled) accent else c.text3,
                         modifier = Modifier.padding(bottom = 3.dp),
                     )
                 }
@@ -334,8 +336,8 @@ fun OsMetricRing(
             hintLines.forEach { line ->
                 Text(
                     text = line,
-                    style = OsText.micro,
-                    color = c.textTertiary,
+                    style = OsType.micro,
+                    color = c.text3,
                     maxLines = 1,
                     overflow = TextOverflow.Visible,
                 )
@@ -391,7 +393,7 @@ fun LineChart(
     val safeMax = maxValue.coerceAtLeast(0.001f)
     val data = remember(values) { if (values.isEmpty()) listOf(0f) else values }
     val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(color = c.textTertiary, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+    val labelStyle = TextStyle(color = c.text3, fontSize = 9.sp, fontWeight = FontWeight.Medium)
     val density = LocalDensity.current
     val tickValues = remember(safeMax, ticks) { ticks(safeMax) }
     val tickLabels = remember(tickValues, valueFormatter, unit) {
@@ -602,8 +604,8 @@ fun MetricChartCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = OsText.label,
-                    color = c.textPrimary,
+                    style = OsType.body2,
+                    color = c.text1,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -611,8 +613,8 @@ fun MetricChartCard(
                     Spacer(Modifier.height(1.dp))
                     Text(
                         text = it,
-                        style = OsText.micro,
-                        color = c.textSecondary,
+                        style = OsType.micro,
+                        color = c.text2,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -622,7 +624,7 @@ fun MetricChartCard(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = valueFormatter(current),
-                    style = OsText.metricSmall,
+                    style = OsType.metricM,
                     color = color,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -631,8 +633,8 @@ fun MetricChartCard(
                     Spacer(Modifier.width(2.dp))
                     Text(
                         text = unit,
-                        style = OsText.micro,
-                        color = c.textSecondary,
+                        style = OsType.micro,
+                        color = c.text2,
                         modifier = Modifier.padding(bottom = 3.dp),
                     )
                 }
@@ -674,16 +676,16 @@ fun CoreBarsChart(
         Box(modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = "未读取到 CPU 核心",
-                style = OsText.label,
-                color = c.textSecondary,
+                style = OsType.body2,
+                color = c.text2,
             )
         }
         return
     }
 
     val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(color = c.textTertiary, fontSize = 9.sp)
-    val indexStyle = TextStyle(color = c.textSecondary, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+    val labelStyle = TextStyle(color = c.text3, fontSize = 9.sp)
+    val indexStyle = TextStyle(color = c.text2, fontSize = 9.sp, fontWeight = FontWeight.Medium)
     val density = LocalDensity.current
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -706,10 +708,10 @@ fun CoreBarsChart(
                 val centerX = left + barW / 2f
 
                 val barColor = when {
-                    load >= 80f -> c.red
-                    load >= 50f -> c.orange
+                    load >= 80f -> c.danger
+                    load >= 50f -> c.warn
                     load >= 20f -> ChartColors.cpu
-                    else -> c.primarySoft
+                    else -> c.accent.copy(alpha = 0.42f)
                 }
                 val h = (chartH * (load / 100f)).coerceAtLeast(minBarH)
                 val top = chartBottom - h
@@ -741,8 +743,8 @@ fun CoreBarsChart(
         Spacer(Modifier.height(6.dp))
         Text(
             text = "柱顶为当前频率 (MHz)，柱下为核心编号；颜色越暖表示占用越高",
-            style = OsText.micro,
-            color = c.textTertiary,
+            style = OsType.micro,
+            color = c.text3,
         )
     }
 }
@@ -769,8 +771,8 @@ fun CoreFreqGrid(
         Box(modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = "未读取到 CPU 核心",
-                style = OsText.label,
-                color = c.textSecondary,
+                style = OsType.body2,
+                color = c.text2,
             )
         }
         return
@@ -820,13 +822,13 @@ private fun FreqTile(
 ) {
     val c = osColors()
     val accent = when {
-        load >= 80f -> c.red
-        load >= 50f -> c.orange
-        else -> c.primarySoft
+        load >= 80f -> c.danger
+        load >= 50f -> c.warn
+        else -> c.accent.copy(alpha = 0.42f)
     }
     Column(
         modifier = modifier
-            .osTile()
+            .clip(OsShapes.m).background(c.fill)
             .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
         MiniBarStrip(
@@ -841,8 +843,8 @@ private fun FreqTile(
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = if (curMhz > 0) "$curMhz" else "-",
-                style = OsText.value,
-                color = c.textPrimary,
+                style = OsType.body2Strong,
+                color = c.text1,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
@@ -850,8 +852,8 @@ private fun FreqTile(
                 Spacer(Modifier.width(2.dp))
                 Text(
                     text = "MHz",
-                    style = OsText.micro,
-                    color = c.textSecondary,
+                    style = OsType.micro,
+                    color = c.text2,
                     maxLines = 1,
                     modifier = Modifier.padding(bottom = 1.dp),
                 )
@@ -860,8 +862,8 @@ private fun FreqTile(
         Spacer(Modifier.height(1.dp))
         Text(
             text = if (minMhz > 0 && maxMhz > 0) "$minMhz-$maxMhz" else "核心 $coreId",
-            style = OsText.micro,
-            color = c.textTertiary,
+            style = OsType.micro,
+            color = c.text3,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -882,7 +884,7 @@ private fun MiniBarStrip(
         if (values.isEmpty()) List(5) { 0f } else values.takeLast(6)
     }
     val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(color = c.textTertiary, fontSize = 8.sp, fontWeight = FontWeight.Medium)
+    val labelStyle = TextStyle(color = c.text3, fontSize = 8.sp, fontWeight = FontWeight.Medium)
     val density = LocalDensity.current
 
     Canvas(modifier.fillMaxWidth().height(height)) {
@@ -973,7 +975,7 @@ fun MultiLineChart(
     val safeMax = maxValue.coerceAtLeast(0.001f)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(color = c.textTertiary, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+    val labelStyle = TextStyle(color = c.text3, fontSize = 9.sp, fontWeight = FontWeight.Medium)
     val tickValues = remember(safeMax) { axisTicks(safeMax, 5) }
     val tickLabels = remember(tickValues) { tickValues.map { "%.0f".format(it) } }
     // X 轴标签占用的底部高度（刻度线 3dp + 文字）
@@ -1082,7 +1084,7 @@ fun MultiLineChart(
             Spacer(Modifier.height(7.dp))
             // 多序列共用一根 Y 轴，单位只在图例里标一次，避免 5 枚刻度各带一遍单位
             if (unit.isNotBlank()) {
-                Text(text = "纵轴单位：$unit", style = OsText.micro, color = c.textTertiary)
+                Text(text = "纵轴单位：$unit", style = OsType.micro, color = c.text3)
                 Spacer(Modifier.height(4.dp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1109,8 +1111,8 @@ fun MultiLineChart(
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     text = s.label,
-                                    style = OsText.micro,
-                                    color = c.textSecondary,
+                                    style = OsType.micro,
+                                    color = c.text2,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1157,7 +1159,7 @@ fun TimeSeriesChart(
     val c = osColors()
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(
-        color = c.textTertiary,
+        color = c.text3,
         fontSize = 9.sp,
         fontWeight = FontWeight.Medium,
     )
@@ -1343,7 +1345,7 @@ fun DualAxisChart(
     val c = osColors()
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(
-        color = c.textTertiary,
+        color = c.text3,
         fontSize = 9.sp,
         fontWeight = FontWeight.Medium,
     )
@@ -1432,7 +1434,7 @@ fun DualAxisChart(
             val minGap = with(density) { 10.dp.toPx() }
             if (nearestGrid >= minGap) {
                 drawLine(
-                    color = c.textTertiary.copy(alpha = 0.45f),
+                    color = c.text3.copy(alpha = 0.45f),
                     start = Offset(plotLeft, y),
                     end = Offset(plotRight, y),
                     strokeWidth = with(density) { 1.dp.toPx() },
@@ -1510,8 +1512,8 @@ private fun LegendChip(label: String, color: Color, unit: String) {
         Spacer(Modifier.width(5.dp))
         Text(
             text = if (unit.isBlank()) label else "$label ($unit)",
-            style = OsText.micro,
-            color = c.textSecondary,
+            style = OsType.micro,
+            color = c.text2,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

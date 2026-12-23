@@ -3,14 +3,30 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val rustJniLibs = layout.buildDirectory.dir("generated/rustJniLibs")
+val rustTargetDir = layout.buildDirectory.dir("rustTarget")
+val buildRustAndroid = tasks.register<Exec>("buildRustAndroid") {
+    val crateDir = rootProject.file("native/fps-core")
+    workingDir(crateDir)
+    inputs.files(fileTree(crateDir) { exclude("target/**") })
+    outputs.dir(rustJniLibs)
+    environment("CARGO_TARGET_DIR", rustTargetDir.get().asFile.absolutePath)
+    commandLine(
+        "cargo", "ndk", "-t", "arm64-v8a", "-t", "x86_64", "-P", "36",
+        "-o", rustJniLibs.get().asFile.absolutePath,
+        "build", "--release", "--manifest-path", crateDir.resolve("Cargo.toml").absolutePath,
+    )
+}
+
 android {
     namespace = "com.osplus.tools"
     compileSdk = 37
 
     defaultConfig {
         applicationId = "com.osplus.tools"
-        // minSdk 33 → 36：液态玻璃（AGSL RuntimeShader）与新的系统 API
-        // 按 Android 16（API 36）为目标基线收敛，不再向下兼容。
+        // minSdk 36（Android 16）。3.0.0 换成 COUI-Kit 后，库本身只要 API 31，
+        // 浮动底栏 / 顶栏按钮要 API 34；仍保留 36 作为基线：本应用面向 ColorOS 16+ 真机，
+        // 采样链路（SELinux 节点、帧率节点）也只在 Android 16 上验证过。
         minSdk = 36
         targetSdk = 36
         // 1.3.0：信息架构改版（底栏四页 + 设置移出导航 + 统一顶栏 + 电源页提升为一级页）
@@ -96,8 +112,18 @@ android {
         //        监测页悬浮监视器改为单卡按钮直连悬浮窗管理器；
         //        两级页签改用直达回调修掉「点不动 / 高亮错位」；
         //        悬浮窗改半透明毛玻璃并整体缩小。
-        versionCode = 28
-        versionName = "2.9.0"
+        // 3.0.0：UI 全面换装 COUI-Kit（io.github.itoseo:coui，ColorOS 17 风格 Compose 组件）——
+        //        移除 Miuix 与 Kyant 液态玻璃；顶栏 / 底栏 / Scaffold / 开关 / 滑条 / 分组列表 / 弹窗
+        //        全部为 COUI 组件。合并新功能：调优预设、CPU 高级（核心上下线 / CPUSET / I/O 调度）、
+        //        ZRAM 压缩算法与扩展统计、充电控制、应用管理（冻结 / 解冻 / 编译）、Dex2Oat 批量编译、
+        //        开机自动套用、环境诊断 / 自检 / 日志导出、帧率 14 维报告、调优风险分级。
+        // 3.1.0：新设计语言（DESIGN.md 令牌 / 组件）；信息架构再整理——调优拆成处理器 / 内存 / 电源与充电 /
+        //        应用 / 系统五组，系统开关并入调优，快捷操作移入总览正文，系统负载移到监测，提权与诊断合并；
+        //        中 / 高风险写入先弹确认面板并回读校验；COUI 浮动材质不可用时退回不透明栏位；
+        //        帧率 v2（前台应用 SurfaceFlinger 逐帧、降级链、逐帧 1% / 0.1% Low、刷新率归一化卡顿、
+        //        录制库修复、历史 CSV、通知栏记录修复；系统帧率不可读时不再退回本应用帧率）。
+        versionCode = 31
+        versionName = "3.1.0"
     }
 
     buildFeatures {
@@ -120,13 +146,22 @@ android {
         }
     }
 
+    // AGP 9 rejects Provider instances in the legacy source-set API; the explicit
+    // preBuild dependency below wires this generated directory before packaging.
+    sourceSets.getByName("main").jniLibs.srcDir(rustJniLibs.get().asFile)
+
     signingConfigs {
-        // 个人设备自用：使用本机 debug 证书签名 release 包，便于直接安装
-        create("localSign") {
-            storeFile = file("C:/Users/Holmes/.android/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        // 个人设备自用：release 包用本机 debug 证书签名，便于直接覆盖安装。
+        // 证书路径不再写死为某台 Windows 机器：默认取 ~/.android/debug.keystore，
+        // 不存在时 release 包保持未签名（debug 包始终由 AGP 自动签名，不受影响）。
+        val localKeystore = file(System.getProperty("user.home") + "/.android/debug.keystore")
+        if (localKeystore.exists()) {
+            create("localSign") {
+                storeFile = localKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
 
@@ -139,11 +174,40 @@ android {
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("localSign")
+            signingConfigs.findByName("localSign")?.let { signingConfig = it }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+    }
+
+    testOptions {
+        unitTests {
+            // Robolectric 截图测试需要合并后的资源（COUI 主题、字符串）
+            isIncludeAndroidResources = true
+            all { test ->
+                test.systemProperty("robolectric.graphicsMode", "NATIVE")
+                test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                test.systemProperty("roborazzi.test.record", "true")
+                test.maxHeapSize = "2g"
+                test.jvmArgs(
+                    "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+                    "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
+                    "--add-opens=java.base/java.io=ALL-UNNAMED",
+                )
+                // 截图测试与普通单元测试分开跑：
+                // - 默认（./gradlew testDebugUnitTest）只跑纯 JVM 单元测试；
+                // - 加 -Pscreenshots 只跑 ui/screenshot 下的 Robolectric 截图测试。
+                // Robolectric 原生图形只提供 x86_64 / macOS 的本地库，
+                // 在 aarch64 Linux 上可再加 -PtestJvm=<x86_64 java 包装脚本>（qemu-user）。
+                if (project.hasProperty("screenshots")) {
+                    test.filter.includeTestsMatching("com.osplus.tools.screenshot.*")
+                    (project.findProperty("testJvm") as String?)?.let { test.executable = it }
+                } else {
+                    test.filter.excludeTestsMatching("com.osplus.tools.screenshot.*")
+                }
+            }
         }
     }
 
@@ -153,8 +217,20 @@ android {
     }
 }
 
+tasks.named("preBuild").configure {
+    dependsOn(buildRustAndroid)
+}
+
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // 3.1.0：JVM 截图测试（Robolectric 原生图形 + Roborazzi）
+    testImplementation("org.robolectric:robolectric:4.17")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.77.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.77.0")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    // FPS v2：迁移测试在 JVM 上实跑 SQL（帧率库 v1 → v2），不需要 Robolectric
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -168,25 +244,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     implementation("androidx.lifecycle:lifecycle-process:2.11.0")
 
-    // 预测性返回手势支持
-    implementation("androidx.navigationevent:navigationevent-compose:1.1.2")
-
-    // Miuix UI（HyperOS 风格组件）
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
-    // 模糊 / 液态玻璃（需要 minSdk 33）
-    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.4")
-
-    // Kyant0 官方液态玻璃库（AndroidLiquidGlass / Backdrop）。
-    //
-    // 之所以换到它而不是继续用 miuix-blur：官方组件
-    // （LiquidBottomTabs / LiquidButton / LiquidToggle / LiquidSlider）
-    // 用的就是这套 API，而 miuix-blur 缺了其中三块——
-    // 没有 effects 包（vibrancy）、没有 shadow 包（Shadow / InnerShadow）、
-    // Highlight 的预置样式也不一样。
-    // 缺了这些就只能自己用 Compose 画，而自绘层与 drawBackdrop 的渲染几何对不上，
-    // 之前底栏中间那条白色横带就是这么来的。
-    implementation("io.github.kyant0:backdrop:2.0.1")
-    implementation("io.github.kyant0:capsule:2.1.3")
+    // COUI-Kit：ColorOS 17 风格 Compose 组件（Scaffold / TopAppBar / NavigationBar /
+    // Group / Item / Switch / Slider / Dialog …）。要求 compileSdk 37、AGP ≥ 9.1。
+    // 核心库不依赖 Material3；图标继续用 material-icons-extended。
+    implementation("io.github.itoseo:coui:0.0.1-alpha7")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

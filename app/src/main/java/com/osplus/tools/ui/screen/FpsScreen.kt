@@ -35,9 +35,8 @@ import com.osplus.tools.core.FpsOverlayState
 import com.osplus.tools.core.FpsRecorder
 import com.osplus.tools.core.Preferences
 import com.osplus.tools.core.Shell
-import com.osplus.tools.core.SysFpsDataSource
 import com.osplus.tools.service.FpsOverlayService
-import com.osplus.tools.ui.components.CardSectionLabel
+import com.osplus.tools.ui.components.CardTitle
 import com.osplus.tools.ui.components.ChartColors
 import com.osplus.tools.ui.components.CoreBarsChart
 import com.osplus.tools.ui.components.AxisSeries
@@ -45,21 +44,22 @@ import com.osplus.tools.ui.components.DualAxisChart
 import com.osplus.tools.ui.components.InfoRow
 import com.osplus.tools.ui.components.MetricChartCard
 import com.osplus.tools.ui.components.NoticeBanner
-import com.osplus.tools.ui.components.SectionCard
+import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.SwitchRow
 import com.osplus.tools.ui.components.downsample
 import com.osplus.tools.ui.components.frameRateMax
 import com.osplus.tools.ui.components.frameRateTicks
 import com.osplus.tools.ui.components.panelRefreshHz
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
 import com.osplus.tools.vm.DeviceViewModel
 import kotlinx.coroutines.delay
 import com.osplus.tools.ui.components.ActionButton
-import com.osplus.tools.ui.components.LiquidNavTabs
-import com.osplus.tools.ui.components.LiquidSlider
-import com.osplus.tools.ui.components.bottomBarContentPadding
-import top.yukonga.miuix.kmp.basic.Text
+import com.osplus.tools.ui.components.SegmentedTabs
+import com.osplus.tools.ui.components.OsSlider
+import com.osplus.tools.ui.components.pageContentPadding
+import com.osplus.tools.ui.components.Text
+import com.osplus.tools.ui.components.Tone
 
 /** 帧率记录的分析窗口 */
 private enum class FpsWindow(val label: String, val seconds: Int) {
@@ -127,14 +127,12 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
     val overlayGranted = remember { Settings.canDrawOverlays(context) }
     var window by rememberSaveable { mutableIntStateOf(1) }
 
-    // 系统级帧率与历史会话
-    val sysFps by vm.sysFps.collectAsStateWithLifecycle()
-    // **有效帧率：系统级优先。**
-    // 界面上的「帧率」统一用这个值——系统级读的是屏幕上真实发生的帧率，
-    // 应用自身 Choreographer 只反映本应用渲染节奏（切到别的应用后基本无意义）。
-    // 系统级读不到时才退回自身值，保证界面始终有数可看。
-    // 自身值仍在「本应用帧率」那一行单独展示，便于对照排查。
-    val effectiveFps = if (sysFps > 0f) sysFps else liveSample.fps
+    // FPS v2：实时帧率直接读管线状态（数据源 / 前台包 / 图层 / 刷新率 / 最近一秒）。
+    // 不再有「系统级读不到就退回本应用帧率」的隐式回退：应用静止时显示「无新帧」，
+    // OSPlus 自身帧率只在实时卡里作为对照单列一行。
+    val fpsLive by vm.fpsLive.collectAsStateWithLifecycle()
+    val liveReading = fpsLiveReading(fpsLive, System.currentTimeMillis())
+    val liveAppName = remember(fpsLive.pkg) { vm.appLabel(fpsLive.pkg) }
     val sessions by vm.fpsSessions.collectAsStateWithLifecycle()
     val viewingId by vm.viewingSessionId.collectAsStateWithLifecycle()
     val viewingSamples by vm.viewingSamples.collectAsStateWithLifecycle()
@@ -204,13 +202,13 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
+        contentPadding = pageContentPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 2.dp)) {
-                    CardSectionLabel("记录控制")
+                    CardTitle("记录控制")
                     Spacer(Modifier.height(6.dp))
                     SwitchRow(
                         label = "开始记录",
@@ -237,18 +235,22 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
                     Text(
                         text = "呈现方式见「设置 → 实时任务通知」：开启时状态栏芯片与通知抽屉实时展示，" +
                             "关闭时改用悬浮窗；两种方式下都可直接在通知上开始 / 停止记录。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
                     Spacer(Modifier.height(10.dp))
                     // 动作行：两个独立按钮，不再是「借页签组件当按钮」。
                     // 「清空记录」不可逆（丢掉整段会话），用 filled 提升辨识度，
                     // 避免它和旁边可逆的「导出」看起来等重。
+                    // FPS v2：查看历史会话时，「导出 CSV」从 SQLite 导出那一段（含 v2 列），
+                    // 不再只能导出内存里的本次录制。
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ActionButton(
-                            text = "导出 CSV",
-                            onClick = { vm.exportFpsCsv() },
-                            enabled = records.isNotEmpty(),
+                            text = if (viewingId > 0L) "导出该会话 CSV" else "导出 CSV",
+                            onClick = {
+                                if (viewingId > 0L) vm.exportFpsSessionCsv(viewingId) else vm.exportFpsCsv()
+                            },
+                            enabled = viewingId > 0L || records.isNotEmpty(),
                             modifier = Modifier.weight(1f),
                         )
                         ActionButton(
@@ -261,18 +263,27 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
                     }
                     exportPath?.let {
                         Spacer(Modifier.height(8.dp))
-                        NoticeBanner(text = "已导出到 $it", accent = ChartColors.gpu)
+                        NoticeBanner(text = "已导出到 $it", tone = Tone.Ok)
                     }
                 }
             }
         }
 
         item {
-            SectionCard {
+            FpsLiveCard(
+                live = fpsLive,
+                appName = liveAppName,
+                ownFps = liveSample.fps,
+                nowMs = System.currentTimeMillis(),
+            )
+        }
+
+        item {
+            OsCard {
                 Column(Modifier.padding(vertical = 4.dp)) {
-                    CardSectionLabel("分析窗口")
+                    CardTitle("分析窗口")
                     Spacer(Modifier.height(6.dp))
-                    LiquidNavTabs(
+                    SegmentedTabs(
                         items = FpsWindow.entries.map { it.label },
                         selectedIndex = window,
                         onSelect = { window = it },
@@ -287,8 +298,8 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
                             "已记录 ${records.size} 条 · 时长 $elapsedText" +
                                 " · 当前窗口 ${windowed.size} 条 · 图中 ${bars} 个点"
                         },
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
                 }
             }
@@ -299,13 +310,18 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
             // 既让本应用自身卡顿，也污染正在测量的帧率数据。
             // 停止记录后再统一绘图分析。
             item {
-                SectionCard {
+                OsCard {
                     Column(Modifier.padding(vertical = 3.dp)) {
-                        CardSectionLabel("正在记录")
+                        CardTitle("正在记录")
                         Spacer(Modifier.height(6.dp))
                         InfoRow("已记录", "${records.size} 条", emphasis = true)
                         InfoRow("记录时长", elapsedText, emphasis = true)
-                        InfoRow("当前帧率", "%.1f FPS".format(effectiveFps))
+                        InfoRow(
+                            "当前帧率",
+                            liveReading.value + (liveReading.unit?.let { " $it" } ?: ""),
+                        )
+                        InfoRow("数据源", fpsSourceLabel(fpsLive.source))
+                        fpsLive.pkg?.let { InfoRow("前台应用", liveAppName.ifBlank { it }) }
                         InfoRow(
                             "当前 CPU",
                             (latest?.cpuLoad ?: -1f).let {
@@ -317,8 +333,8 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
                         Text(
                             text = "记录期间不绘制图表，避免绘图开销污染帧率数据；" +
                                 "停止记录后会自动生成折线 / 柱状分析图。",
-                            style = OsText.micro,
-                            color = c.textTertiary,
+                            style = OsType.micro,
+                            color = c.text3,
                         )
                     }
                 }
@@ -332,25 +348,25 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
             // 「开启开始记录后…」的提示占位，历史曲线根本不渲染。
             // 这正是用户报的「重新打开 OSPlus 之后，之前的记录无法查看」。
             item {
-                SectionCard {
+                OsCard {
                     Text(
                         text = "开启「开始记录」后每秒留档一条完整指标；也可以直接轻点桌面悬浮窗开始记录。" +
                             "记录期间不绘图，避免绘图开销污染帧率数据，停止后再统一看分析图。",
-                        style = OsText.label,
-                        color = c.textSecondary,
+                        style = OsType.body2,
+                        color = c.text2,
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
                 }
             }
         } else {
             item {
-                SectionCard {
+                OsCard {
                     Column(Modifier.padding(vertical = 2.dp)) {
-                        CardSectionLabel("帧率与系统指标叠加")
+                        CardTitle("帧率与系统指标叠加")
                         Spacer(Modifier.height(6.dp))
                         // 右轴维度切换：帧率与温度/负载的量纲差一个数量级，
                         // 只有各自占满自己的轴，「温度上来帧率就掉」才看得出来
-                        LiquidNavTabs(
+                        SegmentedTabs(
                             items = RIGHT_DIMS.map { it.first },
                             selectedIndex = rightDim,
                             onSelect = { rightDim = it },
@@ -380,17 +396,17 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
                             text = "左轴为帧率（量程按 60/90/120/144/165/185 挡位对齐，跌一半就在图上一半）；" +
                                 "右轴可切换温度 / 负载 / 内存。虚线为 45 FPS 低帧参考线。" +
                                 (if (viewingSamples.isNotEmpty()) "当前展示的是历史会话，不是实时数据。" else ""),
-                            style = OsText.micro,
-                            color = c.textTertiary,
+                            style = OsType.micro,
+                            color = c.text3,
                         )
                     }
                 }
             }
 
             item {
-                SectionCard {
+                OsCard {
                     Column(Modifier.padding(vertical = 2.dp)) {
-                        CardSectionLabel("帧率曲线")
+                        CardTitle("帧率曲线")
                         Spacer(Modifier.height(6.dp))
                         MetricChartCard(
                             title = "实时帧率",
@@ -433,9 +449,9 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
             }
 
             item {
-                SectionCard {
+                OsCard {
                     Column(Modifier.padding(vertical = 2.dp)) {
-                        CardSectionLabel("同期系统指标")
+                        CardTitle("同期系统指标")
                         Spacer(Modifier.height(6.dp))
                         MetricChartCard(
                             title = "CPU 总占用",
@@ -480,9 +496,9 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
             }
 
             item {
-                SectionCard {
+                OsCard {
                     Column(Modifier.padding(vertical = 4.dp)) {
-                        CardSectionLabel("各核心占用（最新一条）")
+                        CardTitle("各核心占用（最新一条）")
                         Spacer(Modifier.height(6.dp))
                         CoreBarsChart(
                             coreIndexes = coreIndexes,
@@ -497,9 +513,9 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
             }
 
             item {
-                SectionCard {
+                OsCard {
                     Column(Modifier.padding(vertical = 3.dp)) {
-                        CardSectionLabel("记录汇总")
+                        CardTitle("记录汇总")
                         Spacer(Modifier.height(6.dp))
                         val fpsValues = src.map { it.fps }.filter { it > 0 }
                         val avgFps = if (fpsValues.isEmpty()) 0.0 else fpsValues.average()
@@ -508,8 +524,10 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
                         val lowFpsCount = src.count { it.fps in 0.01f..40f }
                         InfoRow("采样条数", "${src.size}")
                         InfoRow("平均帧率", "%.1f FPS".format(avgFps), emphasis = true)
-                        InfoRow("卡顿帧合计", "$jankTotal")
-                        InfoRow("严重卡顿合计", "$bigJankTotal")
+                        InfoRow("Jank 合计", "$jankTotal")
+                        InfoRow("BigJank 合计", "$bigJankTotal")
+                        InfoRow("SmallJank 合计（>2 vsync）", "${src.sumOf { it.smallJank }}")
+                        InfoRow("丢帧合计（相对刷新率）", "${src.sumOf { it.droppedFrames }}")
                         InfoRow(
                             "低于 40 FPS 的秒数",
                             "$lowFpsCount 秒",
@@ -519,73 +537,32 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
                         Text(
                             text = "导出 CSV 后可结合每核占用与频率，判断卡顿来自 CPU 降频、" +
                                 "GPU 瓶颈还是内存压力。",
-                            style = OsText.micro,
-                            color = c.textTertiary,
+                            style = OsType.micro,
+                            color = c.text3,
                         )
                     }
                 }
             }
         }
 
-        item {
-            SectionCard {
-                Column(Modifier.padding(vertical = 3.dp)) {
-                    CardSectionLabel("当前实时统计")
-                    Spacer(Modifier.height(6.dp))
-                    // 「帧率」= 有效值：系统级可用时就是系统级，读不到才退回自身值。
-                    // 配一行「数据来源」把当前用的是哪一路讲明白，避免用户对着
-                    // 两个数字猜哪个更可信。
-                    InfoRow("帧率", "%.1f FPS".format(effectiveFps), emphasis = true)
-                    InfoRow(
-                        "数据来源",
-                        if (sysFps > 0f) "系统级（显示控制器实测）" else "本应用（逐帧回调）",
-                    )
-                    // 系统级可用时，把本应用自身帧率**额外**列出来供对照：
-                    // 系统级正常而自身偏低 → 问题在本应用的渲染，而非设备整体。
-                    if (sysFps > 0f) {
-                        InfoRow("本应用帧率", "%.1f FPS".format(liveSample.fps))
-                    } else {
-                        InfoRow(
-                            "系统帧率",
-                            "不可读",
-                            valueColor = null,
-                        )
-                    }
-                    InfoRow("平均帧耗时", "%.2f ms".format(liveSample.avgFrameMs))
-                    InfoRow("最大帧耗时", "%.2f ms".format(liveSample.maxFrameMs))
-                    InfoRow("卡顿帧(>2 帧)", "${liveSample.jankCount}")
-                    InfoRow("严重卡顿(>4 帧)", "${liveSample.bigJankCount}")
-                    InfoRow("本轮帧数", "${liveSample.totalFrames}")
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "「帧率」优先取系统级实测值（整机显示控制器输出，切到游戏等" +
-                            "别的应用后依然有效）；系统级读不到时才退回本应用的逐帧回调。" +
-                            "两种值同时可用时会并列显示，便于判断问题出在应用还是设备。" +
-                            "注意系统级值是约 0.5 秒窗口的平均，界面静止时会明显偏低。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
-                    )
-                }
-            }
-        }
 
         item {
-            SectionCard {
+            OsCard {
                 Column(Modifier.padding(vertical = 3.dp)) {
-                    CardSectionLabel("历史记录")
+                    CardTitle("历史记录")
                     Spacer(Modifier.height(6.dp))
                     if (sessions.isEmpty()) {
                         Text(
                             text = "还没有历史会话。开始一次记录并停止后，这里会按次留档——" +
                                 "记录落 SQLite 持久化，杀进程也不会丢，可以录完整局游戏再回头分析。",
-                            style = OsText.label,
-                            color = c.textSecondary,
+                            style = OsType.body2,
+                            color = c.text2,
                         )
                     } else {
                         Text(
                             text = "共 ${sessions.size} 次记录 · 点任意一条查看它的曲线（持久化在数据库里，重启仍可回看）",
-                            style = OsText.micro,
-                            color = c.textTertiary,
+                            style = OsType.micro,
+                            color = c.text3,
                         )
                         Spacer(Modifier.height(6.dp))
                         if (viewingId > 0L) {
@@ -607,24 +584,37 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         text = fmtClock(s.timeBegin),
-                                        style = OsText.label,
-                                        color = if (active) c.primary else c.textPrimary,
+                                        style = OsType.body2,
+                                        color = if (active) c.accent else c.text1,
                                     )
+                                    // FPS v2：会话按「录制期间出现最多的前台包」归档（v1 恒为 OSPlus 自己）
+                                    val sessionApp = remember(s.packageName) { vm.appLabel(s.packageName) }
                                     Text(
-                                        text = buildString {
-                                            append("${s.sampleCount} 条")
-                                            if (s.durationMs > 0) append(" · ${fmtElapsed(s.durationMs)}")
-                                            s.packageName?.let { append(" · $it") }
-                                            if (s.timeEnd <= 0) append(" · 未正常结束")
-                                        },
-                                        style = OsText.micro,
-                                        color = c.textTertiary,
+                                        text = fpsSessionSubtitle(
+                                            appName = sessionApp,
+                                            packageName = s.packageName,
+                                            sourceCode = s.source,
+                                            refreshHz = s.refreshHz,
+                                            sampleCount = s.sampleCount,
+                                            durationText = if (s.durationMs > 0) fmtElapsed(s.durationMs) else null,
+                                            ended = s.timeEnd > 0,
+                                        ),
+                                        style = OsType.caption,
+                                        color = c.text2,
+                                        maxLines = 2,
                                     )
+                                    s.summary?.takeIf { it.frameCount > 0 }?.let { sum ->
+                                        Text(
+                                            text = "均 %.1f · 1%% Low %.1f · Jank %d".format(sum.avgFps, sum.low1Fps, sum.jank),
+                                            style = OsType.micro,
+                                            color = c.text3,
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = if (active) "查看中" else "查看",
-                                    style = OsText.micro,
-                                    color = c.primary,
+                                    style = OsType.micro,
+                                    color = c.accent,
                                     modifier = Modifier.clickable { vm.openFpsSession(s.id) },
                                 )
                                 Spacer(Modifier.width(14.dp))
@@ -636,8 +626,8 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
                                 // 会算出偏小的方差与 5% Low）。
                                 Text(
                                     text = "分析",
-                                    style = OsText.micro,
-                                    color = c.purple,
+                                    style = OsType.micro,
+                                    color = c.series.mem,
                                     modifier = Modifier.clickable {
                                         vm.openFpsAnalysis(s.id)
                                         onOpenAnalysis()
@@ -646,7 +636,7 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
                                 Spacer(Modifier.width(14.dp))
                                 Text(
                                     text = "删除",
-                                    style = OsText.micro,
+                                    style = OsType.micro,
                                     color = ChartColors.power,
                                     modifier = Modifier.clickable { vm.deleteFpsSession(s.id) },
                                 )
@@ -657,47 +647,5 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
             }
         }
 
-        item {
-            SectionCard {
-                Column(Modifier.padding(vertical = 3.dp)) {
-                    CardSectionLabel("系统级帧率")
-                    Spacer(Modifier.height(6.dp))
-                    // 这里以前读的是 `dumpsys gfxinfo <自己>` —— 名不副实：
-                    // 那玩意是**本应用自身**的渲染统计，不是系统级帧率；而且
-                    // Android 10+ 起非 root 应用读它会被拒，卡片长期只显示
-                    // 「无法读取」。
-                    //
-                    // 现在改为把**真正的系统级采集通道**摊开给用户看：
-                    // 当前读数、数据来源节点、命名空间。用户看帧率时最常问
-                    // 「这数从哪来的、准不准」，把节点路径亮出来最有说服力。
-                    val srcPath = remember(sysFps) { SysFpsDataSource.sourceLabel() }
-                    InfoRow(
-                        "当前读数",
-                        if (sysFps > 0f) "%.1f FPS".format(sysFps) else "不可读",
-                        valueColor = if (sysFps > 0f) ChartColors.fps else null,
-                    )
-                    InfoRow(
-                        "数据来源",
-                        if (srcPath != null) "显示控制器实测" else "无可用通道",
-                    )
-                    if (srcPath != null) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = srcPath,
-                            style = OsText.micro,
-                            color = c.textTertiary,
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "「系统帧率」读的是显示控制器实际输出，与前台是哪个应用无关，" +
-                            "切到游戏里依然有效。它是过去约 0.5 秒窗口的平均值，" +
-                            "界面静止时会明显偏低，属正常现象。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
-                    )
-                }
-            }
-        }
     }
 }
