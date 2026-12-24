@@ -89,7 +89,7 @@ fun PrefItem(
             {
                 CouiText(
                     text = it,
-                    kind = CouiTextKind.PreferenceSummary,
+                    kind = CouiTextKind.ItemSummary,
                     color = if (enabled) page.summary else page.disabled,
                 )
             }
@@ -100,7 +100,7 @@ fun PrefItem(
                     CouiText(
                         modifier = Modifier.widthIn(max = 168.dp).padding(start = OsSpace.m),
                         text = value,
-                        kind = CouiTextKind.PreferenceValue,
+                        kind = CouiTextKind.ItemValue,
                         color = if (valueColor.isSpecified) valueColor else page.summary,
                         textAlign = TextAlign.End,
                         maxLines = 2,
@@ -114,7 +114,7 @@ fun PrefItem(
         onClick = if (enabled) onClick else null,
         enabled = enabled,
     ) {
-        CouiText(text = title, kind = CouiTextKind.PreferenceTitle, color = if (enabled) page.title else page.disabled)
+        CouiText(text = title, kind = CouiTextKind.ItemTitle, color = if (enabled) page.title else page.disabled)
     }
 }
 
@@ -136,7 +136,7 @@ fun TuneRow(
         summary = {
             CouiText(
                 text = summary,
-                kind = CouiTextKind.PreferenceSummary,
+                kind = CouiTextKind.ItemSummary,
                 color = page.summary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -153,7 +153,7 @@ fun TuneRow(
         },
         onClick = onClick,
     ) {
-        CouiText(text = title, kind = CouiTextKind.PreferenceTitle, color = page.title, maxLines = 1)
+        CouiText(text = title, kind = CouiTextKind.ItemTitle, color = page.title, maxLines = 1)
     }
 }
 
@@ -172,7 +172,7 @@ private fun ListIcon(icon: ImageVector, tint: Color) {
 @Composable
 private fun Chevron() {
     Icon(
-        CouiIcons.Next,
+        CouiIcons.Outlined.Next,
         contentDescription = null,
         tint = osColors().text3,
         modifier = Modifier.padding(start = OsSpace.xs).size(16.dp),
@@ -200,7 +200,7 @@ fun PrefSwitch(
                 onCheckedChange(target)
             },
         summary = summary?.let {
-            { CouiText(text = it, kind = CouiTextKind.PreferenceSummary, color = page.summary) }
+            { CouiText(text = it, kind = CouiTextKind.ItemSummary, color = page.summary) }
         },
         trailing = {
             Switch(
@@ -215,7 +215,7 @@ fun PrefSwitch(
             )
         },
     ) {
-        CouiText(text = title, kind = CouiTextKind.PreferenceTitle, color = if (enabled) page.title else page.disabled)
+        CouiText(text = title, kind = CouiTextKind.ItemTitle, color = if (enabled) page.title else page.disabled)
     }
 }
 
@@ -232,7 +232,7 @@ fun PrefRadio(
     Item(
         modifier = Modifier.semantics { contentDescription = title },
         summary = summary?.let {
-            { CouiText(text = it, kind = CouiTextKind.PreferenceSummary, color = page.summary) }
+            { CouiText(text = it, kind = CouiTextKind.ItemSummary, color = page.summary) }
         },
         trailing = {
             com.itos.coui.radiobutton.RadioButton(
@@ -244,7 +244,7 @@ fun PrefRadio(
         onClick = if (enabled) onSelect else null,
         enabled = enabled,
     ) {
-        CouiText(text = title, kind = CouiTextKind.PreferenceTitle, color = page.title)
+        CouiText(text = title, kind = CouiTextKind.ItemTitle, color = page.title)
     }
 }
 

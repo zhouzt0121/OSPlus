@@ -1,6 +1,6 @@
 # OSPlus 3.1 设计语言 · 「仪表」
 
-> 适用版本：3.1.0（versionCode 31）起。组件基座仍是 COUI-Kit `io.github.itoseo:coui:0.0.1-alpha7`。
+> 适用版本：3.1.0（versionCode 31）起。组件基座是 COUI-Kit `io.github.itoseo:coui:17.0.2`。
 > 本文是**唯一**的视觉规范：令牌全部落在 `ui/theme/Tokens.kt`，组件全部落在 `ui/components/`，
 > 页面里不允许再出现裸 `sp` / 裸色值 / 自定圆角。
 

@@ -324,7 +324,7 @@ fun SettingsScreen(
                 // 版本号读 BuildConfig，不写死
                 PrefItem(title = "版本", value = com.osplus.tools.BuildConfig.VERSION_NAME)
                 PrefDivider()
-                PrefItem(title = "界面", value = "COUI-Kit 0.0.1-alpha7")
+                PrefItem(title = "界面", value = "COUI-Kit 17.0.2")
                 PrefDivider()
                 PrefItem(title = "包名", value = context.packageName)
                 PrefDivider()

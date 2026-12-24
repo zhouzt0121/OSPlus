@@ -20,7 +20,11 @@ val buildRustAndroid = tasks.register<Exec>("buildRustAndroid") {
 
 android {
     namespace = "com.osplus.tools"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.osplus.tools"
@@ -244,10 +248,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     implementation("androidx.lifecycle:lifecycle-process:2.11.0")
 
-    // COUI-Kit：ColorOS 17 风格 Compose 组件（Scaffold / TopAppBar / NavigationBar /
-    // Group / Item / Switch / Slider / Dialog …）。要求 compileSdk 37、AGP ≥ 9.1。
-    // 核心库不依赖 Material3；图标继续用 material-icons-extended。
-    implementation("io.github.itoseo:coui:0.0.1-alpha7")
+    // COUI-Kit 17.0.2：ColorOS 17 风格 Compose 组件（Scaffold / TopAppBar / NavigationBar /
+    // Group / Item / Button / SegmentedControl / TextField / Switch / Slider / Dialog …）。
+    // 要求 compileSdk 37.1+、AGP ≥ 9.1；项目编译基线采用已安装的 37.2。
+    // 核心库不依赖 Material3；COUI 预置图标由同版本扩展模块提供。
+    implementation("io.github.itoseo:coui:17.0.2")
+    implementation("io.github.itoseo:coui-icons:17.0.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

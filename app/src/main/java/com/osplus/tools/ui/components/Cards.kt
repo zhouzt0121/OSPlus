@@ -112,7 +112,7 @@ fun CardHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(action, style = OsType.label, color = c.accent, maxLines = 1)
-                Icon(CouiIcons.Next, null, Modifier.size(14.dp), tint = c.accent)
+                Icon(CouiIcons.Outlined.Next, null, Modifier.size(14.dp), tint = c.accent)
             }
         }
     }
