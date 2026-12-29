@@ -1,5 +1,7 @@
 package com.osplus.tools.core
 
+import com.osplus.tools.core.fps.RustCore
+
 import android.os.Build
 import com.osplus.tools.model.CpuCluster
 import com.osplus.tools.model.CpuCoreInfo
@@ -48,6 +50,7 @@ object CpuDataSource {
 
     /** 解析 "0-5,8" 或 "0 1 2 3 4 5" 形式的 CPU 列表 */
     private fun parseCpuList(raw: String): List<Int> {
+        RustCore.parseCpuList(raw)?.let { return it }
         val result = mutableListOf<Int>()
         // related_cpus 在部分内核上以空格分隔，这里统一按逗号与空白切分
         raw.split(Regex("[,\\s]+")).filter { it.isNotBlank() }.forEach { part ->
@@ -72,7 +75,7 @@ object CpuDataSource {
 
     /** 把 kHz 文本转成数值，无法解析或非正数统一记为 -1（哨兵值） */
     private fun khzOf(raw: String?): Long =
-        raw?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: -1L
+        RustCore.khzOf(raw) ?: (raw?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: -1L)
 
     /**
      * 一次性读取全部 CPU 相关节点。

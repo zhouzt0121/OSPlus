@@ -15,6 +15,8 @@ class OsPlusApplication : Application() {
         // 晚装一步首屏的 CPU/内存读取就会走空通道
         PrivilegeManager.init(this)
         createChannel()
+        // 3.0.0：充电守护（电量上限 / 温度降流）按偏好注册电池广播
+        com.osplus.tools.core.ChargeGuard.sync(this)
     }
 
     private fun createChannel() {

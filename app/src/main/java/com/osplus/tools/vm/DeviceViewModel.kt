@@ -30,6 +30,12 @@ import com.osplus.tools.core.FpsRecordingController
 import com.osplus.tools.core.FpsWatchStore
 import com.osplus.tools.core.FpsSessionStats
 import com.osplus.tools.core.SysFpsDataSource
+import com.osplus.tools.core.fps.FpsPipeline
+import com.osplus.tools.core.fps.FpsSecond
+import com.osplus.tools.core.fps.FpsSource
+import com.osplus.tools.core.fps.FpsSysMetrics
+import com.osplus.tools.core.fps.FrameBlobCodec
+import com.osplus.tools.core.fps.FrameSessionSummary
 import com.osplus.tools.core.GpuDataSource
 import com.osplus.tools.core.LiveMetrics
 import com.osplus.tools.core.LiveNotif
@@ -111,6 +117,9 @@ class DeviceViewModel(app: Application) : AndroidViewModel(app) {
 
         /** 帧率记录上限（约 2 小时 @1 秒） */
         private const val MAX_FPS_RECORDS = 7_200
+
+        /** 管线落定的秒最多多旧仍算「实时」（落定本身约滞后 1~1.5 s） */
+        private const val FPS_FRESH_MS = 4_000L
     }
 
     private val context: Context get() = getApplication()
@@ -215,6 +224,16 @@ class DeviceViewModel(app: Application) : AndroidViewModel(app) {
         // 呈现方式（实时任务通知 / 悬浮窗）与显示项必须在拉起服务之前恢复，
         // 否则服务会先按默认值构建一次通知、再被真实值覆盖，出现一次可见的闪烁
         LiveNotif.load(context)
+
+        // FPS v2：卡顿归一化要用真实刷新率，不能写死 60Hz（16.67ms）
+        runCatching {
+            val dm = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            val hz = dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f
+            if (hz in 20f..250f) {
+                FpsPipeline.fallbackRefreshHz = hz
+                FpsRecorder.nominalFrameMs = 1000f / hz
+            }
+        }
 
         // 若上次开启过跨应用监视，重新拉起服务，使界面状态与实际一致。
         // 实时任务通知模式不需要悬浮窗权限，只有悬浮窗模式才需要
@@ -436,11 +455,18 @@ class DeviceViewModel(app: Application) : AndroidViewModel(app) {
         // sysFps 恒为 -1，迷你/负载监视器就会退回读 FpsRecorder 的自测值——
         // 而应用退到后台后 Choreographer 回调不受 vsync 约束，
         // 该值会飙到 500~600 这种物理上不可能的数字（实测 597.8）。
-        val sysFps: Float = if (
-            FpsRecorder.recording.value || sysFpsWanted ||
+        val fpsWanted = FpsRecorder.recording.value || sysFpsWanted ||
             FpsOverlayState.running.value || MonitorState.running.value
+        // FPS v2：前台应用逐帧时间线由 FpsPipeline 在自己的 IO 协程里采（常驻 su、约 2 次/秒），
+        // 这里只声明「有人要看」并读取最近一个落定的秒。
+        FpsPipeline.hold("ui", fpsWanted)
+        val fpsLatest = FpsPipeline.state.value.latest
+        val sysFps: Float = if (
+            fpsWanted && fpsLatest != null && fpsLatest.source != FpsSource.CHOREOGRAPHER &&
+            fpsLatest.source != FpsSource.NONE && now - fpsLatest.wallMs < FPS_FRESH_MS &&
+            fpsLatest.fps in 0.01f..200f
         ) {
-            runCatching { SysFpsDataSource.read() }.getOrNull() ?: -1f
+            fpsLatest.fps
         } else {
             -1f
         }
@@ -501,30 +527,22 @@ class DeviceViewModel(app: Application) : AndroidViewModel(app) {
             gpuMhz = tick.gpuMhz,
             gpuLoad = tick.gpuLoad,
             powerMw = powerMw,
-            // **帧率取「有效值」：系统级优先。**
-            // 系统级读的是显示控制器实际输出，是屏幕上真实发生的帧率（切到游戏里也有效）；
-            // 应用自身 Choreographer 只反映本应用的渲染节奏，后台时几乎无意义。
-            // 系统级不可读（-1 / 0）时才退回自身值，保证界面永远有数可看。
-            fps = if (sysFps > 0f) sysFps else fpsState.fps,
+            // **帧率只取系统级（FPS v2 口径，见 FpsDisplay）。**
+            // 系统级读的是前台应用 / 显示控制器的实际帧，是屏幕上真实发生的帧率；
+            // 应用自身 Choreographer 只反映 OSPlus 自己，后台时还会飙到 500+，
+            // 因此系统级不可读时记 0（界面显示「无新帧」或 `--`），**不再**退回自身值。
+            // 自身值仍单独记在 fpsApp 里作对照。
+            fps = if (sysFps > 0f) sysFps else 0f,
             fpsApp = fpsState.fps,
             batteryTempC = tick.batteryTempC,
         )
 
         _history.value = (_history.value + sample).takeLast(HISTORY_MAX_SAMPLES)
 
-        // 帧率记录：同时留档同期系统指标，便于事后定位卡顿成因
-        if (FpsRecorder.recording.value) {
-            val record = FpsRecord(
-                timeMs = now,
-                // 与 MetricSample.fps 同口径：有效值（系统级优先），保证图表与记录一致
-                fps = if (sysFps > 0f) sysFps else fpsState.fps,
-                fpsApp = fpsState.fps,
-                fpsSys = sysFps,
-                jank = fpsState.jankCount,
-                bigJank = fpsState.bigJankCount,
-                avgFrameMs = fpsState.avgFrameMs,
-                maxFrameMs = fpsState.maxFrameMs,
-                totalFrames = fpsState.totalFrames,
+        // 帧率记录（FPS v2）：逐秒帧率由 FpsPipeline → FpsRecordingController 落库，
+        // 这里只把同期系统指标交过去，附在每一秒上。
+        FpsRecordingController.updateSystemMetrics(
+            FpsSysMetrics(
                 cpuLoad = cpuLoad,
                 coreLoads = coreLoads,
                 coreFreqsKhz = coreFreqs,
@@ -533,14 +551,9 @@ class DeviceViewModel(app: Application) : AndroidViewModel(app) {
                 memUsedPercent = tick.memUsedPercent,
                 powerMw = powerMw,
                 batteryTempC = tick.batteryTempC,
-            )
-            // 内存侧只保留最近一段给「实时视图」用；**完整记录落 SQLite**，
-            // 这样长录制（整局游戏）不再受 7200 条上限截断，杀进程也不丢。
-            _fpsRecords.value = (_fpsRecords.value + record).takeLast(MAX_FPS_RECORDS)
-            // 落库统一走控制器：它持有 activeSessionId，且服务侧触发的录制
-            // 也会正常落库（ViewModel 与服务共享同一份会话状态）。
-            FpsRecordingController.addSample(context, record)
-        }
+                fpsApp = fpsState.fps,
+            ),
+        )
 
         // 用同一次采样的结果同步刷新概览用的汇总数据，避免重复读取
         _mem.value = _mem.value.copy(
@@ -709,8 +722,38 @@ class DeviceViewModel(app: Application) : AndroidViewModel(app) {
      */
     val fpsRecording: StateFlow<Boolean> = FpsRecorder.recording
 
-    private val _fpsRecords = MutableStateFlow<List<FpsRecord>>(emptyList())
-    val fpsRecords: StateFlow<List<FpsRecord>> = _fpsRecords.asStateFlow()
+    /** 本次录制的逐秒记录（FPS v2 起由 [FpsRecordingController] 持有，ViewModel 只透传） */
+    val fpsRecords: StateFlow<List<FpsRecord>> = FpsRecordingController.liveRecords
+
+    // ---------------- FPS v2：给新界面接线的状态（见 docs/FPS-v2.md「UI 接线」） ----------------
+
+    /** 实时：数据源 / 前台包 / 图层 / 刷新率 / 最近一秒的全部逐帧指标 / 状态说明 */
+    val fpsLive: StateFlow<FpsPipeline.LiveState> = FpsPipeline.state
+
+    /** 刚结束那次录制的逐帧汇总 */
+    val fpsLastSummary: StateFlow<FrameSessionSummary?> = FpsRecordingController.lastSummary
+
+    /** 分析页：该会话的逐帧汇总（老会话为 null） */
+    private val _analysisSummary = MutableStateFlow<FrameSessionSummary?>(null)
+    val analysisSummary: StateFlow<FrameSessionSummary?> = _analysisSummary.asStateFlow()
+
+    /** 某会话的逐帧汇总：优先用落库的汇总；没有（未正常结束）则用原始帧块 + 逐秒记录重算 */
+    private fun loadSessionSummary(sessionId: Long): FrameSessionSummary? {
+        fpsStore.sessions().firstOrNull { it.id == sessionId }?.summary?.let { return it }
+        val (p, b) = fpsStore.frameTimeline(sessionId)
+        if (p.size < 2) return null
+        val ft = FrameBlobCodec.frameTimesMs(p, b)
+        val secs = fpsStore.samples(sessionId).map { r ->
+            FpsSecond(
+                wallMs = r.timeMs, frames = r.totalFrames, fps = r.fps, jank = r.jank, bigJank = r.bigJank,
+                smallJank = r.smallJank, droppedFrames = r.droppedFrames,
+                jankTimeMs = r.stutterPct * 10f, // stutterPct(%) × 1000ms / 100
+                vsyncNs = if (r.refreshHz > 0f) (1e9f / r.refreshHz).toLong() else 0L,
+                source = FpsSource.fromCode(r.source) ?: FpsSource.NONE, idle = r.totalFrames == 0,
+            )
+        }
+        return FrameSessionSummary.of(ft, secs)
+    }
 
     // ---------------- 帧率记录会话化（SQLite 持久化） ----------------
 
@@ -749,12 +792,23 @@ class DeviceViewModel(app: Application) : AndroidViewModel(app) {
     private val _analysisStats = MutableStateFlow<FpsSessionStats?>(null)
     val analysisStats: StateFlow<FpsSessionStats?> = _analysisStats.asStateFlow()
 
-    /** 打开某会话的分析页：加载统计摘要 */
+    /** 3.0.0：该会话的 14 维帧率报告（由逐秒记录直接计算） */
+    private val _analysisReport = MutableStateFlow<com.osplus.tools.core.FpsReport?>(null)
+    val analysisReport: StateFlow<com.osplus.tools.core.FpsReport?> = _analysisReport.asStateFlow()
+
+    /** 打开某会话的分析页：加载统计摘要与 14 维报告 */
     fun openFpsAnalysis(sessionId: Long) {
         _analysisSessionId.value = sessionId
         _analysisStats.value = null
+        _analysisReport.value = null
+        _analysisSummary.value = null
         viewModelScope.launch {
             _analysisStats.value = fpsSessionStats(sessionId)
+            val summary = withContext(Dispatchers.IO) { runCatching { loadSessionSummary(sessionId) }.getOrNull() }
+            _analysisSummary.value = summary
+            _analysisReport.value = withContext(Dispatchers.IO) {
+                com.osplus.tools.core.FpsReport.of(fpsStore.samples(sessionId), summary)
+            }
         }
     }
 
@@ -762,6 +816,8 @@ class DeviceViewModel(app: Application) : AndroidViewModel(app) {
     fun closeFpsAnalysis() {
         _analysisSessionId.value = -1L
         _analysisStats.value = null
+        _analysisReport.value = null
+        _analysisSummary.value = null
     }
 
     /** 按包名解析应用显示名（用于分析卡顶栏、会话列表） */
@@ -986,7 +1042,7 @@ class DeviceViewModel(app: Application) : AndroidViewModel(app) {
         // 用户会看到「清空后又冒出几条」。停录制交给控制器（它会收尾会话）。
         FpsRecordingController.stop(context)
         FpsRecordingController.resetState()
-        _fpsRecords.value = emptyList()
+        FpsRecordingController.clearLive()
         FpsRecorder.reset()
         closeFpsSession()
         viewModelScope.launch {
@@ -1002,7 +1058,7 @@ class DeviceViewModel(app: Application) : AndroidViewModel(app) {
     fun exportFpsCsv() {
         viewModelScope.launch {
             val path = withContext(Dispatchers.IO) {
-                val records = _fpsRecords.value
+                val records = FpsRecordingController.liveRecords.value
                 if (records.isEmpty()) return@withContext null
                 val coreCount = _coreIndexes.value.size.coerceAtLeast(1)
                 val sb = StringBuilder()
@@ -1026,6 +1082,34 @@ class DeviceViewModel(app: Application) : AndroidViewModel(app) {
                     context.contentResolver.openOutputStream(uri)?.use {
                         it.write(sb.toString().toByteArray(Charsets.UTF_8))
                     }
+                    "下载/OSPlus/$name"
+                }.getOrNull()
+            }
+            _lastExportPath.value = path
+        }
+    }
+
+    /**
+     * FPS v2：从 SQLite 导出**某个历史会话**的逐秒 CSV（含新列）；`frames = true` 时导出逐帧 CSV。
+     * v1 的 [exportFpsCsv] 只能导出内存里的「本次录制」，杀进程 / 重启后就导不出来了。
+     */
+    fun exportFpsSessionCsv(sessionId: Long, frames: Boolean = false) {
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                val coreCount = _coreIndexes.value.size.coerceAtLeast(1)
+                val body = if (frames) fpsStore.framesCsv(sessionId) else fpsStore.sessionCsv(sessionId, coreCount)
+                if (body.lineSequence().count() <= 1) return@withContext null
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(sessionId))
+                val name = if (frames) "OSPlus_fps_frames_$stamp.csv" else "OSPlus_fps_$stamp.csv"
+                runCatching {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, name)
+                        put(MediaStore.Downloads.MIME_TYPE, "text/csv")
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OSPlus")
+                    }
+                    val uri = context.contentResolver
+                        .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching null
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                     "下载/OSPlus/$name"
                 }.getOrNull()
             }

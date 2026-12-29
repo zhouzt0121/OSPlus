@@ -32,7 +32,11 @@ object Shell {
     private val backendRef = AtomicReference<PrivilegeBackend?>(null)
 
     internal fun installBackend(backend: PrivilegeBackend?) {
+        // 通道切换时丢掉旧后端的可用性缓存，避免沿用「上一通道不可用」的结论
+        backendRef.get()?.invalidateAvailability()
         backendRef.set(backend)
+        backend?.invalidateAvailability()
+        rootProbe = null
     }
 
     internal fun currentBackend(): PrivilegeBackend? = backendRef.get()
@@ -113,6 +117,8 @@ object Shell {
      */
     suspend fun isRootAvailable(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         if (!force) rootProbe?.let { return@withContext it }
+        // 强制重探时同步清掉已安装 Root 后端的短时缓存
+        if (force) (backendRef.get() as? RootBackend)?.invalidateAvailability()
         val ok = RootBackend(::findSu).isAvailable()
         rootProbe = ok
         ok
@@ -121,7 +127,10 @@ object Shell {
     /** 当前选定的提权通道是否就绪 */
     suspend fun isPrivilegeAvailable(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val backend = backendRef.get() ?: return@withContext false
-        if (force && backend is RootBackend) rootProbe = null
+        if (force) {
+            rootProbe = null
+            backend.invalidateAvailability()
+        }
         backend.isAvailable()
     }
 
@@ -156,6 +165,23 @@ object Shell {
                 return@withContext CommandResult(false, "", "提权通道不可用")
             }
             backend.run(command, COMMAND_TIMEOUT_MS)
+        }
+
+    /**
+     * 提权执行一条**长耗时**命令（3.0.0：dex2oat 编译、ZRAM 重建、批量冻结）。
+     *
+     * 与 [run] 唯一的区别是超时可调：默认 5 秒的闸门对 `cmd package compile`
+     * 或 `swapoff`（要把已换出页全部读回）明显不够，超时会被强制结束并误报失败。
+     * 超时 + 并发读流的保护与 [run] 完全相同（同一个 [runProcess]）。
+     */
+    suspend fun runLong(command: String, timeoutMs: Long): CommandResult =
+        withContext(Dispatchers.IO) {
+            val backend = backendRef.get()
+                ?: return@withContext CommandResult(false, "", "提权通道不可用")
+            if (!backend.isAvailable()) {
+                return@withContext CommandResult(false, "", "提权通道不可用")
+            }
+            backend.run(command, timeoutMs)
         }
 
     /**

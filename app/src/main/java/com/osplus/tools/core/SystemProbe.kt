@@ -129,11 +129,14 @@ object SystemProbe {
             "sz=\$(cat \$z/disksize 2>/dev/null); " +
             // 已用大小节点名跨内核不一：新内核是 mem_used_total，部分旧内核是
             // mem_used / mem_used_bytes / mem_used_kb。逐个试，取第一个有值的。
+            // PMA120 等机型上述节点均不存在，改读 mm_stat：字段 0=orig_data_size、
+            // 字段 2=mem_used_total（字节）。[ -z ] 只把空串当缺失，「0」仍算有值。
             "u=\$(cat \$z/mem_used_total 2>/dev/null); " +
             "[ -z \"\$u\" ] && u=\$(cat \$z/mem_used 2>/dev/null); " +
             "[ -z \"\$u\" ] && u=\$(cat \$z/mem_used_bytes 2>/dev/null); " +
             "[ -z \"\$u\" ] && u=\$(cat \$z/mem_used_kb 2>/dev/null); " +
-            // orig_data_size 是压缩前原始数据量，可作为「已用」的等价口径兜底
+            "[ -z \"\$u\" ] && u=\$(awk '{print \$3}' \$z/mm_stat 2>/dev/null); " +
+            // orig_data_size 是压缩前原始数据量，可作为「已用」的最后兜底
             "[ -z \"\$u\" ] && u=\$(cat \$z/orig_data_size 2>/dev/null); " +
             "echo \"\$n \$sz \$u\"; done")
         appendLine("echo '$SEP'")

@@ -36,6 +36,12 @@ interface PrivilegeBackend {
     suspend fun isAvailable(): Boolean
 
     /**
+     * 丢掉 [isAvailable] 的短时缓存（若有）。
+     * 提权模式切换、用户点「重新检测」时应调用，避免继续沿用旧结论。
+     */
+    fun invalidateAvailability() {}
+
+    /**
      * 执行一条命令。
      *
      * @param command shell 命令正文（会交给 `sh -c` 解释）
@@ -63,14 +69,57 @@ class RootBackend(
     private val suPath: () -> String?,
 ) : PrivilegeBackend {
 
+    /**
+     * [isAvailable] 短时缓存。
+     *
+     * [Shell.run] 每条提权命令前都会问一次可用性；若不缓存，每秒采样会额外
+     * 再起一个 `su -c id -u`，徒增进程与延迟。TTL 故意很短：授权状态刚变时
+     * 最多再等几秒就会重新探测，不会把整段进程锁死在旧结论上。
+     */
+    @Volatile private var cachedAvailable: Boolean? = null
+    @Volatile private var cachedAtMs: Long = 0L
+
+    override fun invalidateAvailability() {
+        cachedAvailable = null
+        cachedAtMs = 0L
+    }
+
     override suspend fun isAvailable(): Boolean {
-        val su = suPath() ?: return false
-        return runCatching {
+        val now = System.currentTimeMillis()
+        cachedAvailable?.let { hit ->
+            val age = now - cachedAtMs
+            if (age >= 0L && age < AVAIL_TTL_MS) return hit
+        }
+        val su = suPath()
+        if (su == null) {
+            cacheAvailability(false)
+            return false
+        }
+        val ok = runCatching {
             val p = ProcessBuilder(su, "-c", "id -u").start()
-            val out = p.inputStream.bufferedReader().readText().trim()
-            p.waitFor()
-            out == "0"
+            if (!p.waitFor(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                p.destroyForcibly()
+                runCatching { p.waitFor(500, TimeUnit.MILLISECONDS) }
+                false
+            } else {
+                val out = p.inputStream.bufferedReader().readText().trim()
+                out == "0"
+            }
         }.getOrDefault(false)
+        cacheAvailability(ok)
+        return ok
+    }
+
+    private fun cacheAvailability(ok: Boolean) {
+        cachedAvailable = ok
+        cachedAtMs = System.currentTimeMillis()
+    }
+
+    private companion object {
+        /** 可用性探测结果缓存时长：覆盖普通 1 秒采样，又不拖太久 */
+        private const val AVAIL_TTL_MS = 3_000L
+        /** `su -c id -u` 自身超时，避免授权框/守护进程挂起时卡死调用方 */
+        private const val PROBE_TIMEOUT_MS = 2_000L
     }
 
     override suspend fun run(command: String, timeoutMs: Long): CommandResult =

@@ -15,7 +15,12 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object FpsRecorder {
 
-    private const val NOMINAL_FRAME_MS = 16.67f
+    /**
+     * 一个 vsync 的时长（ms）。v1 写死 16.67（60Hz），在 120Hz 屏上「2 倍帧预算」= 33ms，
+     * 等于漏掉了所有只掉 1~3 帧的卡顿。FPS v2 起由 ViewModel 按 Display 实际刷新率设置。
+     */
+    @Volatile
+    var nominalFrameMs: Float = 16.67f
 
     private val _sample = MutableStateFlow(FpsSample())
     val sample: StateFlow<FpsSample> = _sample.asStateFlow()
@@ -67,8 +72,8 @@ object FpsRecorder {
                 frames++
                 sumFrameMs += deltaMs
                 maxFrameMs = maxOf(maxFrameMs, deltaMs)
-                if (deltaMs > NOMINAL_FRAME_MS * 2f) jank++
-                if (deltaMs > NOMINAL_FRAME_MS * 4f) bigJank++
+                if (deltaMs > nominalFrameMs * 2f) jank++
+                if (deltaMs > nominalFrameMs * 4f) bigJank++
             }
         }
         val elapsedMs = (ns - windowStartNs) / 1_000_000f

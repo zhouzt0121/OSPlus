@@ -1,5 +1,7 @@
 package com.osplus.tools.core
 
+import com.osplus.tools.core.fps.RustCore
+
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -172,6 +174,16 @@ object BatteryDataSource {
         val counterNwh = runCatching {
             bm?.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER) ?: 0L
         }.getOrDefault(0L)
+        RustCore.batteryEnergy(
+            counterNwh,
+            levelPercent,
+            battery.energyFullDesignUwh,
+            battery.chargeFullDesignUah,
+            battery.chargeFullUah,
+            NOMINAL_VOLTAGE_V,
+        )?.let { (fullWh, remainWh, measured) ->
+            return BatteryEnergy(fullWh = fullWh, remainWh = remainWh, measured = measured)
+        }
         val measured = counterNwh > 0L
         val remainFromCounter = if (measured) counterNwh / 1_000_000_000f else 0f
 

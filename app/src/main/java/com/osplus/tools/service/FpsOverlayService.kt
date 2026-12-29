@@ -43,6 +43,7 @@ import com.osplus.tools.core.LiveMetrics
 import com.osplus.tools.core.LiveNotif
 import com.osplus.tools.core.NotifMetric
 import com.osplus.tools.core.Preferences
+import com.osplus.tools.core.fps.FpsDisplay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -92,7 +93,8 @@ class FpsOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // 通知 action：直接在实时任务通知上开始 / 停止帧率记录
         if (intent?.action == ACTION_TOGGLE_RECORDING) {
-            FpsRecorder.toggleRecording()
+            // 必须走控制器：直接翻转 FpsRecorder 不建会话，录到的数据永不落库（v1 的 bug）
+            com.osplus.tools.core.FpsRecordingController.toggle(this)
             // 立即刷新一次，不等下一个 1 秒节拍，让标题与按钮文案马上翻转
             refreshLiveReadouts()
         }
@@ -139,16 +141,14 @@ class FpsOverlayService : Service() {
     }
 
     /**
-     * 当前用于显示的**有效帧率**：系统级优先。
+     * 当前用于显示的帧率（FPS v2 口径，见 [FpsDisplay]）。
      *
      * 悬浮窗/通知的意义恰恰在于「盖在别的应用上面看帧率」——这种场景下
-     * 本应用自己的 Choreographer 早已不代表屏幕实况，必须优先用系统级实测值。
-     * 系统级不可读时才退回自身值，保证始终有数可显。
+     * 本应用自己的 Choreographer 不代表屏幕实况。系统级不可读时**不再**退回自身值：
+     * 前台应用静止显示「无新帧」，其余显示 `--`。
      */
-    private fun effectiveFps(): Float {
-        val sys = LiveMetrics.snapshot.value.sysFps
-        return if (sys > 0f) sys else FpsRecorder.sample.value.fps
-    }
+    private fun effectiveFps(): FpsDisplay.Reading =
+        FpsDisplay.current(LiveMetrics.snapshot.value.sysFps)
 
     /** 取当前一刻的实时读数快照，供悬浮窗与通知共用 */
     private fun currentOverlayValues() = OverlayValues(
@@ -455,14 +455,14 @@ class FpsOverlayService : Service() {
                 "CPU  ${if (s.cpuLoad < 0f) "--" else "%.0f%%".format(s.cpuLoad)}  ${if (s.cpuFreqMhz > 0) fmtFreq(s.cpuFreqMhz) else "--"}",
                 "GPU  ${if (s.gpuLoad >= 0) "${s.gpuLoad}%" else "--"}  ${if (s.gpuMhz > 0) fmtFreq(s.gpuMhz) else "--"}",
                 "RAM  ${"%.0f%%".format(s.memUsedPercent)}",
-                "FPS  ${"%.0f".format(v.fps)}",
+                "FPS  ${v.fps.text()}",
                 "PWR  ${if (s.powerMw > 0f) "%.2fW".format(s.powerMw / 1000f) else "--"}",
                 "BAT  ${s.batteryTempC?.let { "%.1f℃".format(it) } ?: "--"}",
             ).joinToString("\n")
             // 迷你监视器：极简单行两项，几乎不遮挡内容
             Preferences.OverlayForm.MINI ->
-                if (s.cpuLoad < 0f) "--·${"%.0f".format(v.fps)}f"
-                else "${"%.0f".format(s.cpuLoad)}%·${"%.0f".format(v.fps)}f"
+                if (s.cpuLoad < 0f) "--·${v.fps.text(unit = "f")}"
+                else "${"%.0f".format(s.cpuLoad)}%·${v.fps.text(unit = "f")}"
             // PILL（胶囊）：默认形态，一行横排最多 3 项。
             //
             // 间隔由「三个空格」收到「一个空格 + 两侧内边距收紧」：
@@ -485,7 +485,7 @@ class FpsOverlayService : Service() {
     }
 
     private data class OverlayValues(
-        val fps: Float,
+        val fps: FpsDisplay.Reading,
         val snapshot: LiveMetrics.Snapshot,
         val recording: Boolean,
         val metrics: List<NotifMetric>,
@@ -504,10 +504,10 @@ class FpsOverlayService : Service() {
     private fun compact(
         m: NotifMetric,
         s: LiveMetrics.Snapshot,
-        fps: Float,
+        fps: FpsDisplay.Reading,
         withUnit: Boolean = false,
     ): String = when (m) {
-        NotifMetric.Fps -> if (withUnit) "%.0fFPS".format(fps) else "%.0f".format(fps)
+        NotifMetric.Fps -> fps.text(unit = if (withUnit) "FPS" else "")
         NotifMetric.CpuLoad -> if (s.cpuLoad < 0f) "--" else "%.0f%%".format(s.cpuLoad)
         NotifMetric.CpuFreq -> if (s.cpuFreqMhz > 0) fmtFreq(s.cpuFreqMhz) else "--"
         NotifMetric.GpuLoad -> if (s.gpuLoad >= 0) "${s.gpuLoad}%" else "--"
@@ -668,10 +668,15 @@ class FpsOverlayService : Service() {
     private fun metricOf(
         m: NotifMetric,
         s: LiveMetrics.Snapshot,
-        fps: Float,
+        fps: FpsDisplay.Reading,
     ): Notification.Metric = when (m) {
         NotifMetric.Fps -> Notification.Metric(
-            Notification.Metric.FixedFloat(fps, "FPS"), m.notifLabel,
+            if (fps.valid) {
+                Notification.Metric.FixedFloat(fps.fps, "FPS")
+            } else {
+                Notification.Metric.FixedText(fps.text())
+            },
+            m.notifLabel,
         )
         NotifMetric.CpuLoad -> if (s.cpuLoad < 0f) {
             Notification.Metric(Notification.Metric.FixedText("--"), m.notifLabel)

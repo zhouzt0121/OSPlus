@@ -1,5 +1,6 @@
 package com.osplus.tools.ui.screen
 
+import com.osplus.tools.ui.theme.OsSpace
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -17,17 +18,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.osplus.tools.core.PrivilegeMode
 import com.osplus.tools.core.Shell
 import com.osplus.tools.ui.components.ActionButton
-import com.osplus.tools.ui.components.CardSectionLabel
+import com.osplus.tools.ui.components.CardTitle
 import com.osplus.tools.ui.components.InfoRow
-import com.osplus.tools.ui.components.LiquidNavTabs
+import com.osplus.tools.ui.components.SegmentedTabs
 import com.osplus.tools.ui.components.PrivilegeBanner
 import com.osplus.tools.ui.components.PrivilegeCapabilityCard
-import com.osplus.tools.ui.components.SectionCard
-import com.osplus.tools.ui.components.bottomBarContentPadding
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.components.OsCard
+import com.osplus.tools.ui.components.PrefGroup
+import com.osplus.tools.ui.components.PrefItem
+import com.osplus.tools.ui.components.pageContentPadding
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
 import com.osplus.tools.vm.DeviceViewModel
-import top.yukonga.miuix.kmp.basic.Text
+import com.osplus.tools.ui.components.Text
 
 /**
  * 提权管理独立页。
@@ -49,7 +52,7 @@ import top.yukonga.miuix.kmp.basic.Text
  * 原因见 [PrivilegeMode] 的说明。
  */
 @Composable
-fun PrivilegeScreen(viewModel: DeviceViewModel) {
+fun PrivilegeScreen(viewModel: DeviceViewModel, onOpenDiagnostics: () -> Unit = {}) {
     val c = osColors()
     val rootAvailable by viewModel.rootAvailable.collectAsStateWithLifecycle()
     val selection by viewModel.privilegeSelection.collectAsStateWithLifecycle()
@@ -62,31 +65,31 @@ fun PrivilegeScreen(viewModel: DeviceViewModel) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = bottomBarContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = pageContentPadding(),
+        verticalArrangement = Arrangement.spacedBy(OsSpace.s),
     ) {
         item { PrivilegeBanner(capabilities) }
 
         item {
-            SectionCard {
-                Column(Modifier.padding(vertical = 3.dp)) {
-                    CardSectionLabel("Root 授权")
-                    Spacer(Modifier.height(5.dp))
+            OsCard {
+                Column {
+                    CardTitle("Root 授权")
+                    Spacer(Modifier.height(OsSpace.xs))
                     Text(
                         text = "OSPlus 的全部控制功能（CPU 调频、进程管理、性能调度、帧率读取）" +
                             "都需要 Root 身份。请在系统 root 管理器（Magisk / KernelSU / APatch）" +
                             "中允许本应用取得 su。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(OsSpace.s))
                     ActionButton(
                         text = "请求 Root 授权",
                         onClick = { viewModel.selectPrivilegeMode(PrivilegeMode.ROOT) },
                         filled = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(OsSpace.s))
                     InfoRow("Root", value = if (rootAvailable) "已授权" else "未授权", emphasis = true)
                     InfoRow("su 路径", suPath)
                 }
@@ -96,10 +99,10 @@ fun PrivilegeScreen(viewModel: DeviceViewModel) {
         item { PrivilegeCapabilityCard(capabilities) }
 
         item {
-            SectionCard {
-                Column(Modifier.padding(vertical = 3.dp)) {
-                    CardSectionLabel("探测明细")
-                    Spacer(Modifier.height(4.dp))
+            OsCard {
+                Column {
+                    CardTitle("探测明细")
+                    Spacer(Modifier.height(OsSpace.xs))
                     InfoRow("当前生效模式", mode?.label ?: "无", emphasis = true)
                     InfoRow("用户点选", selection?.label ?: "未选择")
                     InfoRow("Root 可用", if (rootAvailable) "是" else "否")
@@ -110,17 +113,17 @@ fun PrivilegeScreen(viewModel: DeviceViewModel) {
         }
 
         item {
-            SectionCard {
-                Column(Modifier.padding(vertical = 3.dp)) {
-                    CardSectionLabel("重新探测")
-                    Spacer(Modifier.height(4.dp))
+            OsCard {
+                Column {
+                    CardTitle("重新探测")
+                    Spacer(Modifier.height(OsSpace.xs))
                     Text(
                         text = "刚在 root 管理器里改过授权、或重新装过 Magisk 之后，" +
                             "探测结果可能已经过期，点下方按钮重新跑一次完整探测。",
-                        style = OsText.micro,
-                        color = c.textTertiary,
+                        style = OsType.micro,
+                        color = c.text3,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(OsSpace.s))
                     ActionButton(
                         text = "重新探测提权通道",
                         onClick = { viewModel.reprobePrivilege() },
@@ -130,16 +133,27 @@ fun PrivilegeScreen(viewModel: DeviceViewModel) {
             }
         }
 
+        // DESIGN.md §5.3：提权页底部直达诊断，排障三步在同一处走完
+        item {
+            PrefGroup(footer = "权限通了之后，下一步看节点读不读得到、数据源采不采得到。") {
+                PrefItem(
+                    title = "运行诊断与自检",
+                    summary = "SELinux / 节点普查、数据源自检、导出诊断日志",
+                    onClick = onOpenDiagnostics,
+                )
+            }
+        }
+
         if (message != null) {
             item {
-                SectionCard {
-                    Column(Modifier.padding(vertical = 3.dp)) {
+                OsCard {
+                    Column {
                         Text(
                             text = message.orEmpty(),
-                            style = OsText.caption,
-                            color = c.textPrimary,
+                            style = OsType.caption,
+                            color = c.text1,
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(OsSpace.s))
                         ActionButton(
                             text = "知道了",
                             onClick = { viewModel.clearPrivilegeMessage() },
