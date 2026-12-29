@@ -1,9 +1,15 @@
 package com.osplus.tools.ui.screen
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -11,7 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.osplus.tools.ui.components.LiquidNavTabs
+import com.osplus.tools.ui.components.LocalScaffoldPadding
+import com.osplus.tools.ui.components.SegmentedTabs
+import com.osplus.tools.ui.theme.OsSpace
 import com.osplus.tools.vm.DeviceViewModel
 
 /**
@@ -50,19 +58,32 @@ fun RecordsScreen(
         vm.setRecordsTab(tab)
     }
 
+    // 3.1.0（DESIGN.md §5.2）：分段控件放在正文首行——3.0.0 直接放在 Scaffold 正文顶部，
+    // 会被浮动顶栏盖住一半。这里先让出顶栏实测高度，子页签的列表只再让出底栏。
+    val bars = LocalScaffoldPadding.current
     Column(Modifier.fillMaxSize()) {
-        LiquidNavTabs(
+        Spacer(Modifier.height(bars.calculateTopPadding() + OsSpace.s))
+        SegmentedTabs(
             items = listOf("帧率", "电池"),
             selectedIndex = tab,
             onSelect = {
                 tab = it
                 vm.setRecordsTab(it)
             },
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = OsSpace.page),
         )
-        when (tab) {
-            0 -> FpsRecordTab(vm, onOpenAnalysis)
-            else -> PowerRecordTab(vm)
+        // 子页签必须吃掉「顶栏 Spacer + 分段控件」之外的剩余高度。
+        // 若这里不 weight，子页里的 LazyColumn(fillMaxSize) 会按整屏高度排版，
+        // 底部 contentPadding 被顶到屏幕外，浮动底栏就会盖住最后一行说明文字。
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            CompositionLocalProvider(
+                LocalScaffoldPadding provides PaddingValues(bottom = bars.calculateBottomPadding()),
+            ) {
+                when (tab) {
+                    0 -> FpsRecordTab(vm, onOpenAnalysis)
+                    else -> PowerRecordTab(vm)
+                }
+            }
         }
     }
 }

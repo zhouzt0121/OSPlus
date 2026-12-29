@@ -57,7 +57,7 @@ object Preferences {
         sp(context).edit().putBoolean(KEY_AUTO_REFRESH, enabled).apply()
     }
 
-    /** 主题模式名称，取值见 [top.yukonga.miuix.kmp.theme.ColorSchemeMode] */
+    /** 主题模式名称，取值见 [com.osplus.tools.ui.theme.AppThemeMode] */
     fun themeModeName(context: Context): String =
         sp(context).getString(KEY_THEME_MODE, "System") ?: "System"
 
@@ -328,4 +328,64 @@ object Preferences {
     const val DEFAULT_BACK_CORNER_DP = 28f
     const val DEFAULT_BACK_SETTLE_MS = 200
     const val DEFAULT_BACK_DIM_AMOUNT = 0.12f
+
+    // ───────────────────────── 3.0.0 新功能 ─────────────────────────
+
+    private fun getB(c: Context, k: String, d: Boolean) = sp(c).getBoolean(k, d)
+    private fun putB(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean(k, v).apply()
+    private fun getI(c: Context, k: String, d: Int) = sp(c).getInt(k, d)
+    private fun putI(c: Context, k: String, v: Int) = sp(c).edit().putInt(k, v).apply()
+    private fun getS(c: Context, k: String): String? = sp(c).getString(k, null)
+    private fun putS(c: Context, k: String, v: String?) =
+        sp(c).edit().apply { if (v == null) remove(k) else putString(k, v) }.apply()
+
+    /** 最近一次应用的调优预设（[TuningPreset.name]），开机套用读取 */
+    fun tuningPreset(c: Context): String? = getS(c, "tuning_preset")
+    fun setTuningPreset(c: Context, name: String?) = putS(c, "tuning_preset", name)
+
+    /** 用户设定的充电电流上限（mA）；≤0 表示不限制 */
+    fun chargeLimitMa(c: Context): Int = getI(c, "charge_limit_ma", -1)
+    fun setChargeLimitMa(c: Context, ma: Int) = putI(c, "charge_limit_ma", ma)
+
+    /** 充电守护：电量上限 */
+    fun chargeCapEnabled(c: Context): Boolean = getB(c, "charge_cap_enabled", false)
+    fun setChargeCapEnabled(c: Context, v: Boolean) = putB(c, "charge_cap_enabled", v)
+    fun chargeCapPercent(c: Context): Int = getI(c, "charge_cap_percent", 85)
+    fun setChargeCapPercent(c: Context, v: Int) = putI(c, "charge_cap_percent", v)
+
+    /** 充电守护：温度降流 */
+    fun chargeThermalEnabled(c: Context): Boolean = getB(c, "charge_thermal_enabled", false)
+    fun setChargeThermalEnabled(c: Context, v: Boolean) = putB(c, "charge_thermal_enabled", v)
+    fun chargeThermalC(c: Context): Int = getI(c, "charge_thermal_c", 42)
+    fun setChargeThermalC(c: Context, v: Int) = putI(c, "charge_thermal_c", v)
+
+    /** 最近一次设置成功的 ZRAM 压缩算法 / I/O 调度器（开机套用） */
+    fun zramAlgorithm(c: Context): String? = getS(c, "zram_algorithm")
+    fun setZramAlgorithm(c: Context, v: String?) = putS(c, "zram_algorithm", v)
+    fun ioScheduler(c: Context): String? = getS(c, "io_scheduler")
+    fun setIoScheduler(c: Context, v: String?) = putS(c, "io_scheduler", v)
+
+    /** 最近一次设置成功的 swappiness（-1 = 未设置） */
+    fun savedSwappiness(c: Context): Int = getI(c, "saved_swappiness", -1)
+    fun setSavedSwappiness(c: Context, v: Int) = putI(c, "saved_swappiness", v)
+
+    /** 冻结方式：suspend（挂起，默认）或 disable（停用）。 */
+    fun freezeMode(c: Context): String = getS(c, "freeze_mode") ?: "suspend"
+    fun setFreezeMode(c: Context, v: String) = putS(c, "freeze_mode", v)
+
+    /** 用户经 OSPlus 冻结过的应用（开机套用时重新冻结） */
+    fun frozenList(c: Context): Set<String> = sp(c).getStringSet("frozen_list", emptySet()) ?: emptySet()
+    fun setFrozenList(c: Context, v: Set<String>) = sp(c).edit().putStringSet("frozen_list", v).apply()
+
+    /** 开机自动套用：总开关与分项 */
+    fun bootApplyEnabled(c: Context): Boolean = getB(c, "boot_apply_enabled", false)
+    fun setBootApplyEnabled(c: Context, v: Boolean) = putB(c, "boot_apply_enabled", v)
+    fun bootApplyItem(c: Context, item: String): Boolean = getB(c, "boot_apply_$item", item != "freeze")
+    fun setBootApplyItem(c: Context, item: String, v: Boolean) = putB(c, "boot_apply_$item", v)
+
+    /** 最近一次开机套用报告 */
+    fun bootApplyReport(c: Context): String? = getS(c, "boot_apply_report")
+    fun bootApplyTime(c: Context): Long = sp(c).getLong("boot_apply_time", 0L)
+    fun setBootApplyReport(c: Context, report: String, time: Long) =
+        sp(c).edit().putString("boot_apply_report", report).putLong("boot_apply_time", time).apply()
 }

@@ -1,5 +1,7 @@
 package com.osplus.tools.core
 
+import com.osplus.tools.core.fps.RustCore
+
 import android.content.Context
 import com.osplus.tools.model.ThreadEntry
 import kotlinx.coroutines.Dispatchers
@@ -157,6 +159,24 @@ object ThreadDataSource {
      * 进程名不在这里出现——诊断信息由 [ThreadEntry] 的 `pid` 承担。
      */
     private fun parseLine(line: String): ParsedThread? {
+        RustCore.parseTopThread(line)?.let { cols ->
+            if (cols.size < 7) return null
+            val cpu = cols[0].toFloatOrNull() ?: return null
+            val rssKb = cols[1].toLongOrNull() ?: return null
+            val pid = cols[2].toIntOrNull() ?: return null
+            val tid = cols[3].toIntOrNull() ?: return null
+            val thread = cols[6].trim()
+            if (thread.isEmpty()) return null
+            return ParsedThread(
+                cpu = cpu,
+                rssKb = rssKb,
+                pid = pid,
+                tid = tid,
+                user = cols[4],
+                state = cols[5],
+                threadName = thread,
+            )
+        }
         val trimmed = line.trim()
         if (trimmed.isEmpty()) return null
         val cols = trimmed.split('|')
@@ -190,6 +210,7 @@ object ThreadDataSource {
 
     /** 解析 "142M" / "3.7M" / "9160" 形式的常驻内存 */
     private fun parseRes(text: String): Long {
+        RustCore.parseRes(text)?.let { return it }
         val t = text.trim()
         if (t.isEmpty()) return 0L
         val unit = t.last()
@@ -210,6 +231,7 @@ object ThreadDataSource {
      * 「同一个进程在进程监视器里显示包名、在线程监视器里显示 uid」。
      */
     private fun uidFromUser(user: String): Int {
+        RustCore.uidFromUser(user)?.let { return it }
         return when (user) {
             "root" -> 0
             "system" -> 1000

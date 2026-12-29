@@ -28,9 +28,9 @@ import androidx.compose.ui.unit.sp
 import com.osplus.tools.core.FpsSessionStats
 import com.osplus.tools.model.FpsSession
 import com.osplus.tools.ui.components.ChartColors
-import com.osplus.tools.ui.theme.OsText
+import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
-import top.yukonga.miuix.kmp.basic.Text
+import com.osplus.tools.ui.components.Text
 
 /**
  * 录制记录分析卡片（固定 4:3）。
@@ -91,8 +91,8 @@ fun FpsAnalysisCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = fmtCardDate(session.timeBegin),
-                style = OsText.label,
-                color = c.textPrimary,
+                style = OsType.body2,
+                color = c.text1,
                 modifier = Modifier.weight(1.05f),
                 maxLines = 1,
             )
@@ -123,13 +123,13 @@ fun FpsAnalysisCard(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .background(c.cardAlt),
+                                .background(c.fill),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = name.take(1).uppercase(),
-                                style = OsText.micro,
-                                color = c.textSecondary,
+                                style = OsType.micro,
+                                color = c.text2,
                                 maxLines = 1,
                             )
                         }
@@ -138,16 +138,16 @@ fun FpsAnalysisCard(
                 Spacer(Modifier.width(5.dp))
                 Text(
                     text = name,
-                    style = OsText.label,
-                    color = c.textPrimary,
+                    style = OsType.body2,
+                    color = c.text1,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Text(
                 text = cropLabel ?: "",
-                style = OsText.micro,
-                color = c.textSecondary,
+                style = OsType.micro,
+                color = c.text2,
                 textAlign = TextAlign.End,
                 maxLines = 1,
                 modifier = Modifier.weight(0.95f),
@@ -168,7 +168,7 @@ fun FpsAnalysisCard(
             ),
             labels = listOf("MAX", "MIN", "AVG", "VARIANCE"),
             unit = "FPS",
-            valueColor = c.textPrimary,
+            valueColor = c.text1,
             modifier = Modifier.weight(1f),
         )
 
@@ -190,7 +190,7 @@ fun FpsAnalysisCard(
             ),
             labels = listOf("≥60FPS", "5% Low AVG", "Temp AVG", "Power AVG"),
             units = listOf("Smoothness", "FPS", "℃", "W"),
-            valueColor = c.textPrimary,
+            valueColor = c.text1,
             modifier = Modifier.weight(1f),
         )
 
@@ -202,14 +202,14 @@ fun FpsAnalysisCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "样本 ${stats.count}",
-                style = OsText.micro,
-                color = c.textTertiary,
+                style = OsType.micro,
+                color = c.text3,
             )
             Spacer(Modifier.width(10.dp))
             Text(
                 text = if (session.durationMs > 0) fmtElapsed(session.durationMs) else "未正常结束",
-                style = OsText.micro,
-                color = c.textTertiary,
+                style = OsType.micro,
+                color = c.text3,
                 modifier = Modifier.weight(1f),
             )
             // 右下角放一个品牌色的小圆点 + 产品名，作为「这张卡出自 OSPlus」的署名。
@@ -218,10 +218,10 @@ fun FpsAnalysisCard(
                     .width(6.dp)
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(c.primary),
+                    .background(c.accent),
             )
             Spacer(Modifier.width(5.dp))
-            Text(text = "OSPlus", style = OsText.micro, color = c.textTertiary)
+            Text(text = "OSPlus", style = OsType.micro, color = c.text3)
         }
     }
 }
@@ -263,15 +263,15 @@ private fun StatRow(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = labels.getOrElse(i) { "" },
-                    style = OsText.micro,
+                    style = OsType.micro,
                     fontSize = 10.sp,
-                    color = c.textSecondary,
+                    color = c.text2,
                     maxLines = 1,
                 )
                 Text(
                     text = units?.getOrNull(i) ?: unit.orEmpty(),
-                    style = OsText.micro,
-                    color = c.textTertiary,
+                    style = OsType.micro,
+                    color = c.text3,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

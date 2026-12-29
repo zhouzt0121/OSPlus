@@ -1,5 +1,7 @@
 package com.osplus.tools.core
 
+import com.osplus.tools.core.fps.RustCore
+
 import android.content.Context
 import com.osplus.tools.model.ProcessEntry
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,13 @@ object ProcessDataSource {
 
     /** 解析一行 top 输出：cpu% res pid user state args... */
     private fun parseLine(line: String): ParsedProcess? {
+        RustCore.parseTopProcess(line)?.let { cols ->
+            if (cols.size < 6) return null
+            val cpu = cols[0].toFloatOrNull() ?: return null
+            val resKb = cols[1].toLongOrNull() ?: return null
+            val pid = cols[2].toIntOrNull() ?: return null
+            return ParsedProcess(cpu, resKb, pid, cols[3], cols[4], cols[5])
+        }
         val trimmed = line.trim()
         if (trimmed.isEmpty()) return null
         val cols = trimmed.split(Regex("\\s+"), limit = 6)
@@ -80,6 +89,7 @@ object ProcessDataSource {
 
     /** 解析 "142M" / "3.7M" / "9160" 形式的常驻内存 */
     private fun parseRes(text: String): Long {
+        RustCore.parseRes(text)?.let { return it }
         val t = text.trim()
         if (t.isEmpty()) return 0L
         val unit = t.last()
@@ -97,7 +107,9 @@ object ProcessDataSource {
      *
      * 命名规则为 u{userId}_a{appId 去掉首位 1}，例如 uid 10525 → "u0_a525"。
      */
-    private fun uidFromUser(user: String): Int = when (user) {
+    private fun uidFromUser(user: String): Int {
+        RustCore.uidFromUser(user)?.let { return it }
+        return when (user) {
         "root" -> 0
         "system" -> 1000
         "shell" -> 2000
@@ -111,6 +123,7 @@ object ProcessDataSource {
                 val appId = m.groupValues[2].toIntOrNull() ?: -1
                 if (appId < 0) -1 else userId * 100_000 + 10_000 + appId
             }
+        }
         }
     }
 

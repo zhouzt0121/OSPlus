@@ -167,6 +167,23 @@ data class FpsRecord(
     val memUsedPercent: Float = 0f,
     val powerMw: Float = 0f,
     val batteryTempC: Float? = null,
+    // ---- FPS v2（全部有默认值，老代码 / 老数据不受影响）----
+    /** 产生本条帧率的数据源代号（[com.osplus.tools.core.fps.FpsSource.code]）；老数据为 null */
+    val source: String? = null,
+    /** 这一秒的前台包（录制中可能切换应用） */
+    val pkg: String? = null,
+    /** 这一秒的显示刷新率（Hz），-1 未知 */
+    val refreshHz: Float = -1f,
+    /** 按刷新率归一化的细微卡顿（> 2×前三帧均值 且 > 2 vsync），包含 [jank] */
+    val smallJank: Int = 0,
+    /** 相对刷新率被重复显示的 vsync 数 */
+    val droppedFrames: Int = 0,
+    /** 卡顿率 %：Σ Jank 帧耗时 / 时长 */
+    val stutterPct: Float = 0f,
+    val p50FrameMs: Float = 0f,
+    val p90FrameMs: Float = 0f,
+    val p95FrameMs: Float = 0f,
+    val p99FrameMs: Float = 0f,
 ) {
     /** 导出为 CSV 的一行（不含表头） */
     fun toCsvRow(coreCount: Int): String {
@@ -190,7 +207,18 @@ data class FpsRecord(
         sb.append(gpuLoad).append(',')
         sb.append("%.1f".format(memUsedPercent)).append(',')
         sb.append("%.0f".format(powerMw)).append(',')
-        sb.append(batteryTempC?.let { "%.1f".format(it) } ?: "")
+        sb.append(batteryTempC?.let { "%.1f".format(it) } ?: "").append(',')
+        // FPS v2 追加列（只追加在末尾，老的列位置不变，便于已有表格模板继续用）
+        sb.append(source.orEmpty()).append(',')
+        sb.append(pkg.orEmpty()).append(',')
+        sb.append(if (refreshHz > 0f) "%.1f".format(refreshHz) else "").append(',')
+        sb.append(smallJank).append(',')
+        sb.append(droppedFrames).append(',')
+        sb.append("%.2f".format(stutterPct)).append(',')
+        sb.append("%.2f".format(p50FrameMs)).append(',')
+        sb.append("%.2f".format(p90FrameMs)).append(',')
+        sb.append("%.2f".format(p95FrameMs)).append(',')
+        sb.append("%.2f".format(p99FrameMs))
         return sb.toString()
     }
 
@@ -201,7 +229,8 @@ data class FpsRecord(
             sb.append("timestamp_ms,fps,fps_sys,jank,big_jank,avg_frame_ms,max_frame_ms,total_frames,cpu_load,")
             repeat(coreCount) { sb.append("core${it}_load,") }
             repeat(coreCount) { sb.append("core${it}_freq_khz,") }
-            sb.append("gpu_mhz,gpu_load,mem_percent,power_mw,battery_temp_c")
+            sb.append("gpu_mhz,gpu_load,mem_percent,power_mw,battery_temp_c,")
+            sb.append("source,pkg,refresh_hz,small_jank,dropped_frames,stutter_pct,ft_p50_ms,ft_p90_ms,ft_p95_ms,ft_p99_ms")
             return sb.toString()
         }
     }
@@ -364,6 +393,15 @@ data class FpsSession(
     /** 结束时刻；-1 表示未正常结束 */
     val timeEnd: Long = -1L,
     val sampleCount: Int = 0,
+    // ---- FPS v2 ----
+    /** 主要数据源代号；老会话为 null */
+    val source: String? = null,
+    /** 主要刷新率（Hz），-1 未知 */
+    val refreshHz: Float = -1f,
+    /** 录制时锁定的图层名（SF 源） */
+    val layer: String? = null,
+    /** 逐帧汇总；老会话（schema=1）或未正常结束时为 null，需要时由 history 重算 */
+    val summary: com.osplus.tools.core.fps.FrameSessionSummary? = null,
 ) {
     /** 会话持续时间；未结束时返回 0 */
     val durationMs: Long

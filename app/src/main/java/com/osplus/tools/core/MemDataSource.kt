@@ -1,5 +1,7 @@
 package com.osplus.tools.core
 
+import com.osplus.tools.core.fps.RustCore
+
 import com.osplus.tools.model.MemInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,20 +41,26 @@ object MemDataSource {
         )
     }
 
-    private fun readMemInfo(): Map<String, Long> {
+
+    /** Pure parser for /proc/meminfo text (Rust-backed when .so available). */
+    internal fun parseMemInfoText(text: String): Map<String, Long> {
+        RustCore.parseMemInfo(text)?.let { return it }
         val out = linkedMapOf<String, Long>()
-        runCatching {
-            File("/proc/meminfo").readLines().forEach { line ->
-                val idx = line.indexOf(':')
-                if (idx <= 0) return@forEach
-                val key = line.substring(0, idx).trim()
-                val value = line.substring(idx + 1).trim()
-                    .split(Regex("\\s+")).firstOrNull()?.toLongOrNull() ?: return@forEach
-                out[key] = value
-            }
+        text.lineSequence().forEach { line ->
+            val idx = line.indexOf(':')
+            if (idx <= 0) return@forEach
+            val key = line.substring(0, idx).trim()
+            val value = line.substring(idx + 1).trim().substringBefore(' ').toLongOrNull() ?: 0L
+            out[key] = value
         }
         return out
     }
+
+    private fun readMemInfo(): Map<String, Long> {
+        val text = runCatching { java.io.File("/proc/meminfo").readText() }.getOrDefault("")
+        return parseMemInfoText(text)
+    }
+
 
     private data class ZramStat(
         val totalKb: Long,
@@ -75,7 +83,11 @@ object MemDataSource {
             append("u=\$(cat \$z/mem_used_total 2>/dev/null); ")
             append("[ -z \"\$u\" ] && u=\$(cat \$z/mem_used 2>/dev/null); ")
             append("[ -z \"\$u\" ] && u=\$(cat \$z/mem_used_bytes 2>/dev/null); ")
+            // PMA120 等机型没有上述节点：mm_stat 字段 2 = mem_used_total（字节）
+            // [ -z ] 只把空串当缺失，节点存在且为 0 时保留 0
+            append("[ -z \"\$u\" ] && u=\$(awk '{print \$3}' \$z/mm_stat 2>/dev/null); ")
             append("o=\$(cat \$z/orig_data_size 2>/dev/null); ")
+            append("[ -z \"\$o\" ] && o=\$(awk '{print \$1}' \$z/mm_stat 2>/dev/null); ")
             append("[ -d \$z ] && echo \"\$n|\$sz|\$u|\$o\"; done")
         }
         val out = Shell.run(script, root = true).stdout
