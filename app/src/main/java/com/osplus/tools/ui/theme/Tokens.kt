@@ -207,5 +207,5 @@ object OsMotion {
     const val FAST = 150
     const val STANDARD = 250
     const val EMPHASIZED = 350
-    const val DATA = 450
+    const val DATA = 350
 }

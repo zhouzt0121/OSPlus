@@ -23,6 +23,7 @@ import com.osplus.tools.ui.components.InfoRow
 import com.osplus.tools.ui.components.SegmentedTabs
 import com.osplus.tools.ui.components.PrivilegeBanner
 import com.osplus.tools.ui.components.PrivilegeCapabilityCard
+import com.osplus.tools.ui.components.TransientMessage
 import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.PrefGroup
 import com.osplus.tools.ui.components.PrefItem
@@ -144,24 +145,6 @@ fun PrivilegeScreen(viewModel: DeviceViewModel, onOpenDiagnostics: () -> Unit = 
             }
         }
 
-        if (message != null) {
-            item {
-                OsCard {
-                    Column {
-                        Text(
-                            text = message.orEmpty(),
-                            style = OsType.caption,
-                            color = c.text1,
-                        )
-                        Spacer(Modifier.height(OsSpace.s))
-                        ActionButton(
-                            text = "知道了",
-                            onClick = { viewModel.clearPrivilegeMessage() },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
+        item { TransientMessage(message) { viewModel.clearPrivilegeMessage() } }
     }
 }

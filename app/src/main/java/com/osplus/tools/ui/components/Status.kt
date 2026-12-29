@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +43,6 @@ import com.osplus.tools.ui.theme.OsShapes
 import com.osplus.tools.ui.theme.OsSpace
 import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
-import kotlinx.coroutines.delay
 
 /*
  * 状态（DESIGN.md §3.8 / §3.10 / §3.11）：横幅、风险标识、空 / 不可用 / 无 Root、骨架占位、执行日志。
@@ -310,19 +310,18 @@ fun SkeletonCard(lines: Int = 3, modifier: Modifier = Modifier) {
     }
 }
 
-/** 一次性提示：显示 [text]，3.5 秒后调用 [onDismiss]。 */
+/** 一次性提示：投递到根布局的 Sonner 风格 Toast，可滑动关闭、可被下一条打断。 */
 @Composable
 fun TransientMessage(text: String?, onDismiss: () -> Unit) {
-    if (text == null) return
+    val host = LocalOsToastHost.current
+    val seen = remember { arrayOf<String?>(null) }
     LaunchedEffect(text) {
-        delay(3_500L)
-        onDismiss()
+        if (text != null && text != seen[0]) {
+            seen[0] = text
+            host.show(text, ToastLogic.toneFor(text), onDismiss)
+        }
+        if (text == null) seen[0] = null
     }
-    val tone = when {
-        "未生效" in text || "失败" in text || "✗" in text -> Tone.Warn
-        else -> Tone.Ok
-    }
-    NoticeBanner(text, tone = tone)
 }
 
 /** 回读结果行：✓ 绿 / ✗ 红，图标 + 文字。 */
@@ -363,11 +362,14 @@ fun ResultLog(lines: List<String>, title: String = "最近一次执行") {
     OsCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CardTitle(title, Modifier.weight(1f))
-            Text(
-                if (failed == 0) "全部生效" else "$failed 项未生效",
-                style = OsType.label,
-                color = if (failed == 0) c.ok else c.danger,
-            )
+            if (failed == 0) {
+                Text("全部生效", style = OsType.label, color = c.ok)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NumberFlowText(failed.toString(), style = OsType.label, color = c.danger)
+                    Text(" 项未生效", style = OsType.label, color = c.danger)
+                }
+            }
         }
         Spacer(Modifier.height(10.dp))
         ResultLines(lines)

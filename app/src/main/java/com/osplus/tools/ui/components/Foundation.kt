@@ -4,6 +4,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
@@ -167,10 +170,11 @@ val LocalFloatingEffects = staticCompositionLocalOf { true }
 @Composable
 fun pageContentPadding(): PaddingValues {
     val bars = LocalScaffoldPadding.current
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     return PaddingValues(
         start = OsSpace.page,
         end = OsSpace.page,
         top = bars.calculateTopPadding() + OsSpace.s,
-        bottom = bars.calculateBottomPadding() + OsSpace.xxl,
+        bottom = bars.calculateBottomPadding() + OsSpace.xxl + imeBottom,
     )
 }

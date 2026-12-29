@@ -59,7 +59,11 @@ fun OSPlusTheme(
     } else {
         base
     }
-    CompositionLocalProvider(LocalCouiDarkTheme provides dark) {
+    val reduceMotion = rememberReduceMotion()
+    CompositionLocalProvider(
+        LocalCouiDarkTheme provides dark,
+        LocalReduceMotion provides reduceMotion,
+    ) {
         CouiTheme(darkTheme = dark, colorScheme = scheme, content = content)
     }
 }

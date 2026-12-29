@@ -45,6 +45,7 @@ import com.osplus.tools.ui.components.DualAxisChart
 import com.osplus.tools.ui.components.InfoRow
 import com.osplus.tools.ui.components.MetricChartCard
 import com.osplus.tools.ui.components.NoticeBanner
+import com.osplus.tools.ui.components.TransientMessage
 import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.SwitchRow
 import com.osplus.tools.ui.components.downsample
@@ -271,10 +272,7 @@ fun FpsRecordTab(vm: DeviceViewModel, onOpenAnalysis: () -> Unit = {}) {
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    exportPath?.let {
-                        Spacer(Modifier.height(8.dp))
-                        NoticeBanner(text = "已导出到 $it", tone = Tone.Ok)
-                    }
+                    TransientMessage(exportPath?.let { "已导出到 $it" }) { }
                 }
             }
         }

@@ -22,7 +22,7 @@ import com.osplus.tools.ui.components.CardTitle
 import com.osplus.tools.ui.components.ChartColors
 import com.osplus.tools.ui.components.ChoiceChip
 import com.osplus.tools.ui.components.SegmentedTabs
-import com.osplus.tools.ui.components.NoticeBanner
+import com.osplus.tools.ui.components.TransientMessage
 import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.SwitchRow
 import com.osplus.tools.ui.components.pageContentPadding
@@ -30,7 +30,6 @@ import com.osplus.tools.ui.theme.osColors
 import com.osplus.tools.vm.DeviceViewModel
 import com.osplus.tools.ui.components.Text
 import com.osplus.tools.ui.theme.OsType
-import com.osplus.tools.ui.components.Tone
 
 /**
  * 系统开关页。
@@ -67,9 +66,7 @@ fun SystemTogglesScreen(viewModel: DeviceViewModel) {
             .padding(pageContentPadding()),
         verticalArrangement = Arrangement.spacedBy(OsSpace.m),
     ) {
-        notice?.let {
-            NoticeBanner(text = it, tone = Tone.Info)
-        }
+        TransientMessage(notice) { viewModel.clearSysToggleNotice() }
 
         // ---------------- 动画 ----------------
         OsCard {

@@ -25,6 +25,7 @@ import com.osplus.tools.ui.Routes
 import com.osplus.tools.ui.components.ChartColors
 import com.osplus.tools.ui.components.PrefGroup
 import com.osplus.tools.ui.components.PrivilegeStatusBar
+import com.osplus.tools.ui.components.TransientMessage
 import com.osplus.tools.ui.components.TuneRow
 import com.osplus.tools.ui.components.pageContentPadding
 import com.osplus.tools.ui.theme.OsSpace
@@ -60,6 +61,7 @@ fun TuningScreen(
     val charge by tools.charge.collectAsStateWithLifecycle()
     val freezeMode by tools.freezeMode.collectAsStateWithLifecycle()
     val boot by tools.boot.collectAsStateWithLifecycle()
+    val presetMessage by tools.message.collectAsStateWithLifecycle()
 
     // 用能力表而非 rootAvailable 判据：有 root 但节点被 SELinux 拒绝的情况真实存在
     val canTune = capabilities.available
@@ -69,6 +71,8 @@ fun TuningScreen(
         contentPadding = pageContentPadding(),
         verticalArrangement = Arrangement.spacedBy(OsSpace.m),
     ) {
+        item { TransientMessage(presetMessage) { tools.clearMessage() } }
+
         item { PrivilegeStatusBar(capabilities, onOpenPrivilege) }
 
         item { PresetCard(tools, enabled = canTune) }
