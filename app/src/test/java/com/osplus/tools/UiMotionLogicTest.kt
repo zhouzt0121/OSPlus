@@ -1,9 +1,11 @@
 package com.osplus.tools
 
+import androidx.compose.ui.unit.dp
 import com.osplus.tools.ui.components.NumberFlowLogic
 import com.osplus.tools.ui.components.SearchLogic
 import com.osplus.tools.ui.components.ToastLogic
 import com.osplus.tools.ui.components.Tone
+import com.osplus.tools.ui.components.bottomContentPadding
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -55,5 +57,23 @@ class UiMotionLogicTest {
         assertFalse(ToastLogic.shouldDismiss(20f, 100f, 1f))
         assertEquals(Tone.Warn, ToastLogic.toneFor("写入失败"))
         assertEquals(Tone.Ok, ToastLogic.toneFor("已复制到剪贴板"))
+    }
+
+    @Test
+    fun bottomPadding_clearsFloatingTabBarWhenScaffoldUnderreports() {
+        val padded = bottomContentPadding(
+            scaffoldBottom = 0.dp,
+            navigationBar = 48.dp,
+            hasBottomBar = true,
+            imeBottom = 0.dp,
+        )
+        assertTrue(padded >= 48.dp + 88.dp + 32.dp)
+        val detail = bottomContentPadding(
+            scaffoldBottom = 48.dp,
+            navigationBar = 48.dp,
+            hasBottomBar = false,
+            imeBottom = 0.dp,
+        )
+        assertEquals(80.dp, detail)
     }
 }

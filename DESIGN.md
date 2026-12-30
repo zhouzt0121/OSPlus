@@ -302,7 +302,7 @@
 Scaffold(COUI)
 ├── TopAppBar（渐进模糊）  标题 + 页面级动作（设置 / 复制 / 删除）
 ├── 正文 LazyColumn
-│     contentPadding = 栏位实测 Padding + 左右 16dp + 底部 32dp
+│     contentPadding = 栏位实测 Padding + 左右 16dp + 底部安全留白（一级页至少让出浮动底栏 + 系统导航条）
 │     verticalArrangement = 12dp（卡片之间）；区块标题上方再加 12dp（合计 24dp）
 └── NavigationBar（浮动材质；失败退回不透明底栏）
 ```

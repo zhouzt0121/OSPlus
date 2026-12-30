@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
@@ -154,6 +158,27 @@ fun Modifier.pressable(
 /** Scaffold 返回的栏位 Padding（顶栏 / 底栏实测高度），由 OsPlusApp 提供。 */
 val LocalScaffoldPadding = staticCompositionLocalOf { PaddingValues(0.dp) }
 
+/** 一级页是否叠着浮动底栏。二级浮层没有底栏，不能再预留底栏高度。 */
+val LocalHasBottomBar = staticCompositionLocalOf { false }
+
+/** 浮动底栏本体高度（不含系统导航条）。COUI 浮动栏约 64–80dp，再留一点阴影余量。 */
+val FloatingTabBarClearance: Dp = 88.dp
+
+/**
+ * 列表底部留白：取 Scaffold 实测底栏、系统导航条 + 浮动底栏高度的较大值，
+ * 再加页面安全留白与 IME。Scaffold 若没把浮动底栏算进 padding，这里仍能让出位置。
+ */
+fun bottomContentPadding(
+    scaffoldBottom: Dp,
+    navigationBar: Dp,
+    hasBottomBar: Boolean,
+    imeBottom: Dp,
+    extra: Dp = OsSpace.xxl,
+): Dp {
+    val bar = if (hasBottomBar) navigationBar + FloatingTabBarClearance else navigationBar
+    return max(scaffoldBottom, bar) + extra + imeBottom
+}
+
 /**
  * COUI 浮动材质（RuntimeShader + Mesh 阴影）是否可用。
  *
@@ -165,16 +190,23 @@ val LocalFloatingEffects = staticCompositionLocalOf { true }
 
 /**
  * 所有页面 LazyColumn 的统一 contentPadding（DESIGN.md §6）：
- * 栏位实测高度 + 左右 16dp（= COUI Group 外边距）+ 底部 32dp 安全留白。
+ * 栏位实测高度 + 左右 16dp（= COUI Group 外边距）+ 底部安全留白。
+ * 一级页额外保证让出浮动底栏与系统导航条，避免「整机功耗」等末尾卡片被挡住。
  */
 @Composable
 fun pageContentPadding(): PaddingValues {
     val bars = LocalScaffoldPadding.current
     val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     return PaddingValues(
         start = OsSpace.page,
         end = OsSpace.page,
         top = bars.calculateTopPadding() + OsSpace.s,
-        bottom = bars.calculateBottomPadding() + OsSpace.xxl + imeBottom,
+        bottom = bottomContentPadding(
+            scaffoldBottom = bars.calculateBottomPadding(),
+            navigationBar = navBottom,
+            hasBottomBar = LocalHasBottomBar.current,
+            imeBottom = imeBottom,
+        ),
     )
 }

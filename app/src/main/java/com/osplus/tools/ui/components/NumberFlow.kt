@@ -2,10 +2,7 @@ package com.osplus.tools.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -23,18 +20,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Constraints
 import com.osplus.tools.ui.theme.LocalReduceMotion
 import com.osplus.tools.ui.theme.osSpring
+import kotlin.math.roundToInt
 
 /**
  * NumberFlow 风格读数：数字按升降方向滚轮切换，非数字字符保持静止。
- * 等宽字形 + 裁剪遮罩，避免布局跳动；减弱动态时直接显示新值。
+ * 布局高度锁成单行，并向父布局暴露与普通 [Text] 相同的基线，避免 [Reading] 的
+ * `alignByBaseline()` 把滚轮整体高度当成基线、把数字甩到单位下面。
  */
 @Composable
 fun NumberFlowText(
@@ -61,28 +62,54 @@ fun NumberFlowText(
         Text(text = text, style = style, color = color, maxLines = 1, modifier = modifier)
         return
     }
-    Row(
-        modifier.semantics { contentDescription = text },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (parts.prefix.isNotEmpty()) {
-            Text(text = parts.prefix, style = style, color = color, maxLines = 1)
-        }
-        NumberFlowLogic.glyphs(parts.number).forEachIndexed { index, ch ->
-            if (ch.isDigit()) {
-                RollingDigit(
-                    digit = ch - '0',
-                    trend = trend,
-                    style = style,
-                    color = color,
-                    key = index,
-                )
-            } else {
-                Text(text = ch.toString(), style = style, color = color, maxLines = 1)
+
+    Layout(
+        modifier = modifier
+            .clipToBounds()
+            .semantics { contentDescription = text },
+        content = {
+            // 隐形单行探针：只提供行高与基线，不参与绘制宽度以外的测量膨胀。
+            Text(text = "0", style = style, color = Color.Transparent, maxLines = 1)
+            if (parts.prefix.isNotEmpty()) {
+                Text(text = parts.prefix, style = style, color = color, maxLines = 1)
             }
-        }
-        if (parts.suffix.isNotEmpty()) {
-            Text(text = parts.suffix, style = style, color = color, maxLines = 1)
+            NumberFlowLogic.glyphs(parts.number).forEachIndexed { index, ch ->
+                if (ch.isDigit()) {
+                    RollingDigit(
+                        digit = ch - '0',
+                        trend = trend,
+                        style = style,
+                        color = color,
+                        key = index,
+                    )
+                } else {
+                    Text(text = ch.toString(), style = style, color = color, maxLines = 1)
+                }
+            }
+            if (parts.suffix.isNotEmpty()) {
+                Text(text = parts.suffix, style = style, color = color, maxLines = 1)
+            }
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val probe = measurables.first().measure(loose)
+        val glyphs = measurables.drop(1).map { it.measure(loose) }
+        val width = glyphs.sumOf { it.width }.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = probe.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+        val first = probe[FirstBaseline].takeIf { it != androidx.compose.ui.layout.AlignmentLine.Unspecified }
+            ?: (height * 0.8f).roundToInt()
+        val last = probe[LastBaseline].takeIf { it != androidx.compose.ui.layout.AlignmentLine.Unspecified }
+            ?: first
+        layout(
+            width = width,
+            height = height,
+            alignmentLines = mapOf(FirstBaseline to first, LastBaseline to last),
+        ) {
+            var x = 0
+            glyphs.forEach { placeable ->
+                placeable.placeRelative(x, baselineOffset(placeable, first, height))
+                x += placeable.width
+            }
         }
     }
 }
@@ -96,13 +123,6 @@ private fun RollingDigit(
     key: Int,
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val sample = remember(style) { measurer.measure("0", style) }
-    val widthDp = with(density) { sample.size.width.toDp() }
-    val heightDp = with(density) { sample.size.height.toDp() }
-    val heightPx = sample.size.height.toFloat().coerceAtLeast(1f)
-
     val offset = remember(key) { Animatable(digit.toFloat()) }
     LaunchedEffect(digit, trend, reduceMotion) {
         if (reduceMotion) {
@@ -113,11 +133,10 @@ private fun RollingDigit(
         offset.animateTo(target, osSpring(false, Spring.StiffnessMediumLow))
         offset.snapTo(NumberFlowLogic.normalizeWheel(offset.value))
     }
+    val wheel = offset.value
 
-    Box(
-        Modifier
-            .width(widthDp)
-            .height(heightDp)
+    Layout(
+        modifier = Modifier
             .clipToBounds()
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
@@ -132,22 +151,45 @@ private fun RollingDigit(
                     blendMode = BlendMode.DstIn,
                 )
             },
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        val y = offset.value
-        // 0–9 再接 0，轮盘越过 9 时仍能看到下一格
-        (0..10).forEach { i ->
-            val shown = i % 10
-            Text(
-                text = shown.toString(),
-                style = style,
-                color = color,
-                maxLines = 1,
-                modifier = Modifier.graphicsLayer {
-                    translationY = (i - y) * heightPx
-                },
-            )
+        content = {
+            Text(text = "0", style = style, color = Color.Transparent, maxLines = 1)
+            (0..10).forEach { i ->
+                Text(text = (i % 10).toString(), style = style, color = color, maxLines = 1)
+            }
+        },
+    ) { measurables, constraints ->
+        val loose = Constraints(
+            minWidth = 0,
+            maxWidth = constraints.maxWidth,
+            minHeight = 0,
+            maxHeight = constraints.maxHeight,
+        )
+        val probe = measurables.first().measure(loose)
+        val digits = measurables.drop(1).map { measurable ->
+            measurable.measure(Constraints.fixed(probe.width, probe.height))
         }
+        val first = probe[FirstBaseline].takeIf { it != androidx.compose.ui.layout.AlignmentLine.Unspecified }
+            ?: (probe.height * 0.8f).roundToInt()
+        val last = probe[LastBaseline].takeIf { it != androidx.compose.ui.layout.AlignmentLine.Unspecified }
+            ?: first
+        layout(
+            width = probe.width,
+            height = probe.height,
+            alignmentLines = mapOf(FirstBaseline to first, LastBaseline to last),
+        ) {
+            digits.forEachIndexed { i, placeable ->
+                placeable.placeRelative(0, ((i - wheel) * probe.height).roundToInt())
+            }
+        }
+    }
+}
+
+private fun baselineOffset(placeable: Placeable, parentBaseline: Int, parentHeight: Int): Int {
+    val child = placeable[FirstBaseline]
+    return if (child != androidx.compose.ui.layout.AlignmentLine.Unspecified) {
+        parentBaseline - child
+    } else {
+        ((parentHeight - placeable.height) / 2).coerceAtLeast(0)
     }
 }
 

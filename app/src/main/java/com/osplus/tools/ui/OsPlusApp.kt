@@ -63,6 +63,7 @@ import com.itos.coui.topappbar.TopAppBar
 import com.itos.coui.topappbar.TopAppBarButtonGroup
 import com.osplus.tools.ui.components.Icon
 import com.osplus.tools.ui.components.LocalFloatingEffects
+import com.osplus.tools.ui.components.LocalHasBottomBar
 import com.osplus.tools.ui.components.LocalOsToastHost
 import com.osplus.tools.ui.components.LocalScaffoldPadding
 import com.osplus.tools.ui.components.OsToastHost
@@ -262,7 +263,10 @@ fun OsPlusApp(viewModel: DeviceViewModel = viewModel()) {
                     }
                 },
             ) { padding ->
-                CompositionLocalProvider(LocalScaffoldPadding provides padding) {
+                CompositionLocalProvider(
+                    LocalScaffoldPadding provides padding,
+                    LocalHasBottomBar provides true,
+                ) {
                     AnimatedContent(
                         targetState = rootTab,
                         transitionSpec = {
@@ -344,7 +348,10 @@ fun OsPlusApp(viewModel: DeviceViewModel = viewModel()) {
                             )
                         },
                     ) { padding ->
-                        CompositionLocalProvider(LocalScaffoldPadding provides padding) {
+                        CompositionLocalProvider(
+                            LocalScaffoldPadding provides padding,
+                            LocalHasBottomBar provides false,
+                        ) {
                             AnimatedContent(
                                 targetState = route,
                                 transitionSpec = {

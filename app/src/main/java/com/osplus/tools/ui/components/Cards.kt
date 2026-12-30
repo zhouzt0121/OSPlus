@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -162,11 +164,21 @@ fun Reading(
             text = value,
             style = style,
             color = if (color.isSpecified) color else c.text1,
-            modifier = Modifier.alignByBaseline(),
+            modifier = Modifier
+                .alignByBaseline()
+                .semantics { contentDescription = value },
         )
         if (!unit.isNullOrEmpty()) {
             Spacer(Modifier.width(OsSpace.xxs))
-            Text(unit, style = unitStyle, color = c.text2, maxLines = 1, modifier = Modifier.alignByBaseline())
+            Text(
+                unit,
+                style = unitStyle,
+                color = c.text2,
+                maxLines = 1,
+                modifier = Modifier
+                    .alignByBaseline()
+                    .semantics { contentDescription = "unit:$unit" },
+            )
         }
     }
 }
