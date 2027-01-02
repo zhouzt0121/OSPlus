@@ -1,7 +1,6 @@
 package com.osplus.tools.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,17 +26,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.itos.coui.icons.CouiIcons
 import com.itos.coui.shape.CouiCapsuleShape
+import com.osplus.tools.ui.theme.LocalReduceMotion
 import com.osplus.tools.ui.theme.OsMotion
 import com.osplus.tools.ui.theme.OsShapes
 import com.osplus.tools.ui.theme.OsSpace
 import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
+import com.osplus.tools.ui.theme.osTween
 
 /*
  * 卡片与读数（DESIGN.md §3.1 / §3.2）。
@@ -157,16 +160,25 @@ fun Reading(
 ) {
     val c = osColors()
     Row(modifier, verticalAlignment = Alignment.Bottom) {
-        Text(
+        NumberFlowText(
             text = value,
             style = style,
             color = if (color.isSpecified) color else c.text1,
-            maxLines = 1,
-            modifier = Modifier.alignByBaseline(),
+            modifier = Modifier
+                .alignByBaseline()
+                .semantics { contentDescription = value },
         )
         if (!unit.isNullOrEmpty()) {
             Spacer(Modifier.width(OsSpace.xxs))
-            Text(unit, style = unitStyle, color = c.text2, maxLines = 1, modifier = Modifier.alignByBaseline())
+            Text(
+                unit,
+                style = unitStyle,
+                color = c.text2,
+                maxLines = 1,
+                modifier = Modifier
+                    .alignByBaseline()
+                    .semantics { contentDescription = "unit:$unit" },
+            )
         }
     }
 }
@@ -220,11 +232,10 @@ fun InfoRow(
     ) {
         Text(label, style = OsType.body2, color = labelColor ?: c.text2, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(OsSpace.m))
-        Text(
+        NumberFlowText(
             text = value,
             style = if (emphasis) OsType.metricM else OsType.body2Strong,
             color = valueColor ?: c.text1,
-            textAlign = androidx.compose.ui.text.style.TextAlign.End,
         )
     }
 }
@@ -281,7 +292,12 @@ fun UsageBar(
     barHeight: Dp = 6.dp,
 ) {
     val c = osColors()
-    val f by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(OsMotion.DATA, easing = OsMotion.ease), label = "bar")
+    val reduceMotion = LocalReduceMotion.current
+    val f by animateFloatAsState(
+        fraction.coerceIn(0f, 1f),
+        osTween(reduceMotion, OsMotion.DATA),
+        label = "bar",
+    )
     Box(
         modifier
             .fillMaxWidth()

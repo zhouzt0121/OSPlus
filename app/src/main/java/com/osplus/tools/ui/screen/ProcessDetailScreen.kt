@@ -31,7 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.osplus.tools.ui.components.ChartColors
 import com.osplus.tools.ui.components.NoticeBanner
+import com.osplus.tools.ui.components.NumberFlowText
 import com.osplus.tools.ui.components.OsCard
+import com.osplus.tools.ui.components.SearchField
+import com.osplus.tools.ui.components.SearchLogic
+import com.osplus.tools.ui.components.StateCard
+import com.osplus.tools.ui.components.StateKind
 import com.osplus.tools.ui.components.SwitchRow
 import com.osplus.tools.ui.components.UsageBar
 import com.osplus.tools.ui.theme.OsShapes
@@ -53,6 +58,7 @@ fun ProcessDetailScreen(vm: DeviceViewModel) {
     val c = osColors()
     var sortByCpu by rememberSaveable { mutableStateOf(true) }
     var autoRefresh by rememberSaveable { mutableStateOf(true) }
+    var query by rememberSaveable { mutableStateOf("") }
 
     // 用户触摸列表期间跳过刷新：自动刷新会重排列表，
     // 若在长按手势进行中重排，手势会被取消，长按操作就点不出来
@@ -70,9 +76,16 @@ fun ProcessDetailScreen(vm: DeviceViewModel) {
         vm.loadAppIcons(processes.mapNotNull { it.packageName })
     }
 
-    val sorted = remember(processes, sortByCpu) {
-        if (sortByCpu) processes.sortedByDescending { it.cpuPercent }
+    val sorted = remember(processes, sortByCpu, query) {
+        val ranked = if (sortByCpu) processes.sortedByDescending { it.cpuPercent }
         else processes.sortedByDescending { it.rssKb }
+        if (query.isBlank()) ranked
+        else SearchLogic.filterRanked(
+            items = ranked,
+            query = query,
+            label = { it.name },
+            secondary = { "${it.packageName.orEmpty()} ${it.pid}" },
+        )
     }
 
     LazyColumn(
@@ -123,6 +136,18 @@ fun ProcessDetailScreen(vm: DeviceViewModel) {
             }
         }
 
+        item { SearchField(query, { query = it }, "搜索进程名、包名或 PID") }
+
+        if (sorted.isEmpty()) {
+            item {
+                StateCard(
+                    StateKind.Empty,
+                    if (query.isBlank()) "暂无进程数据" else "没有匹配的进程",
+                    body = if (query.isBlank()) "稍后会自动刷新" else "换个关键词试试",
+                )
+            }
+        }
+
         items(sorted.take(120), key = { it.pid }) { p ->
             OsCard {
                 Column(Modifier.padding(vertical = 2.dp)) {
@@ -146,7 +171,7 @@ fun ProcessDetailScreen(vm: DeviceViewModel) {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
+                        NumberFlowText(
                             text = "%.1f%%".format(p.cpuPercent),
                             style = OsType.metricM,
                             color = if (p.cpuPercent > 50f) ChartColors.power else ChartColors.cpu,

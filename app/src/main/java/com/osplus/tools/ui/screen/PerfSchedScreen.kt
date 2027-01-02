@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,8 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.itos.coui.textfield.CouiTextFieldDefaults
-import com.itos.coui.textfield.TextField as CouiTextField
 import com.osplus.tools.core.AsoulGame
 import com.osplus.tools.core.AsoulState
 import com.osplus.tools.core.PerAppRule
@@ -42,6 +39,9 @@ import com.osplus.tools.ui.components.Hairline
 import com.osplus.tools.ui.components.InfoRow
 import com.osplus.tools.ui.components.NoticeBanner
 import com.osplus.tools.ui.components.OsCard
+import com.osplus.tools.ui.components.SearchField
+import com.osplus.tools.ui.components.SearchLogic
+import com.osplus.tools.ui.components.TransientMessage
 import com.osplus.tools.ui.components.pressable
 import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
@@ -107,7 +107,7 @@ fun PerfSchedScreen(vm: DeviceViewModel) {
         if (!schedEnabled) {
             item { NoticeBanner(caps.reasonForPerfSched()) }
         }
-        notice?.let { item { NoticeBanner(it) } }
+        item { TransientMessage(notice) { vm.clearSchedNotice() } }
 
         item { UperfStatusCard(uperf, refreshing) }
         item { UperfModeCard(uperf, enabled = schedEnabled, onPick = vm::setUperfMode) }
@@ -639,36 +639,20 @@ private fun AppPicker(
     var keyword by remember { mutableStateOf("") }
 
     val filtered = remember(apps, exclude, keyword) {
-        val k = keyword.trim().lowercase()
-        apps.asSequence()
-            .filter { it.pkg !in exclude }
-            .filter {
-                k.isEmpty() || it.pkg.lowercase().contains(k) || it.label.lowercase().contains(k)
-            }
-            .take(40)
-            .toList()
+        SearchLogic.filterRanked(
+            items = apps,
+            query = keyword,
+            label = { it.label },
+            secondary = { it.pkg },
+            extraMatch = { it.pkg !in exclude },
+        ).take(40)
     }
 
     Column(Modifier.fillMaxWidth()) {
-        CouiTextField(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(OsShapes.m)
-                .background(c.fill),
+        SearchField(
             value = keyword,
             onValueChange = { keyword = it },
-            minLines = 1,
-            maxLines = 1,
-            textStyle = OsType.body2Strong,
-            placeholder = "搜索应用名或包名…",
-            dark = c.isDark,
-            colors = CouiTextFieldDefaults.colors(c.isDark).copy(
-                text = c.text1,
-                placeholder = c.text3,
-                cursor = c.accent,
-                disabled = c.text3,
-            ),
-            contentPadding = PaddingValues(horizontal = OsSpace.m, vertical = OsSpace.s),
+            placeholder = "搜索应用名或包名",
         )
 
         Spacer(Modifier.height(OsSpace.s))
@@ -682,7 +666,7 @@ private fun AppPicker(
             )
         } else if (filtered.isEmpty()) {
             Text(
-                text = "没有匹配的应用",
+                text = if (keyword.isBlank()) "没有可添加的应用" else "没有匹配的应用，换个关键词试试",
                 style = OsType.caption,
                 color = c.text3,
                 modifier = Modifier.padding(vertical = OsSpace.s),

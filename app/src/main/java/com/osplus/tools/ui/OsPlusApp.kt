@@ -1,7 +1,8 @@
 package com.osplus.tools.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -62,10 +63,14 @@ import com.itos.coui.topappbar.TopAppBar
 import com.itos.coui.topappbar.TopAppBarButtonGroup
 import com.osplus.tools.ui.components.Icon
 import com.osplus.tools.ui.components.LocalFloatingEffects
+import com.osplus.tools.ui.components.LocalHasBottomBar
+import com.osplus.tools.ui.components.LocalOsToastHost
 import com.osplus.tools.ui.components.LocalScaffoldPadding
+import com.osplus.tools.ui.components.OsToastHost
 import com.osplus.tools.ui.components.OsTopBarButton
 import com.osplus.tools.ui.components.OsTopBarAction
 import com.osplus.tools.ui.components.Text
+import com.osplus.tools.ui.components.rememberOsToastHostState
 import com.osplus.tools.ui.components.rememberPredictiveBackState
 import com.osplus.tools.ui.screen.AppManagerScreen
 import com.osplus.tools.ui.screen.BootApplyScreen
@@ -90,8 +95,11 @@ import com.osplus.tools.ui.screen.SettingsScreen
 import com.osplus.tools.ui.screen.SystemTogglesScreen
 import com.osplus.tools.ui.screen.TuningScreen
 import com.osplus.tools.ui.screen.ZramAdvancedScreen
+import com.osplus.tools.ui.theme.LocalReduceMotion
 import com.osplus.tools.ui.theme.OSPlusTheme
+import com.osplus.tools.ui.theme.OsMotion
 import com.osplus.tools.ui.theme.osColors
+import com.osplus.tools.ui.theme.osTween
 import com.osplus.tools.vm.DeviceViewModel
 import com.osplus.tools.vm.ToolsViewModel
 import com.osplus.tools.ui.theme.OsType
@@ -197,7 +205,12 @@ fun OsPlusApp(viewModel: DeviceViewModel = viewModel()) {
             navRenderer.isSuccess && runCatching { CouiFloatingRenderer.standalone() }.isSuccess
         }
 
-        CompositionLocalProvider(LocalFloatingEffects provides floatingEffects) {
+        val toastHost = rememberOsToastHostState()
+        val reduceMotion = LocalReduceMotion.current
+        CompositionLocalProvider(
+            LocalFloatingEffects provides floatingEffects,
+            LocalOsToastHost provides toastHost,
+        ) {
         Box(Modifier.fillMaxSize()) {
             // ── 底层：一级页 ─────────────────────────────────────────
             Scaffold(
@@ -250,10 +263,16 @@ fun OsPlusApp(viewModel: DeviceViewModel = viewModel()) {
                     }
                 },
             ) { padding ->
-                CompositionLocalProvider(LocalScaffoldPadding provides padding) {
+                CompositionLocalProvider(
+                    LocalScaffoldPadding provides padding,
+                    LocalHasBottomBar provides true,
+                ) {
                     AnimatedContent(
                         targetState = rootTab,
-                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
+                        transitionSpec = {
+                            if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None
+                            else fadeIn(osTween(false, OsMotion.STANDARD)) togetherWith fadeOut(osTween(false, OsMotion.FAST))
+                        },
                         label = "rootTab",
                     ) { tab ->
                         Box(Modifier.fillMaxSize()) {
@@ -329,10 +348,16 @@ fun OsPlusApp(viewModel: DeviceViewModel = viewModel()) {
                             )
                         },
                     ) { padding ->
-                        CompositionLocalProvider(LocalScaffoldPadding provides padding) {
+                        CompositionLocalProvider(
+                            LocalScaffoldPadding provides padding,
+                            LocalHasBottomBar provides false,
+                        ) {
                             AnimatedContent(
                                 targetState = route,
-                                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
+                                transitionSpec = {
+                                    if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None
+                                    else fadeIn(osTween(false, OsMotion.STANDARD)) togetherWith fadeOut(osTween(false, OsMotion.FAST))
+                                },
                                 label = "routeScreen",
                             ) { key ->
                                 Box(Modifier.fillMaxSize()) {
@@ -348,6 +373,14 @@ fun OsPlusApp(viewModel: DeviceViewModel = viewModel()) {
                     }
                 }
             }
+
+            OsToastHost(
+                state = toastHost,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                    .padding(bottom = 80.dp),
+            )
         }
         }
     }

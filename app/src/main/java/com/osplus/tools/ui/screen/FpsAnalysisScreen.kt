@@ -26,7 +26,7 @@ import com.osplus.tools.ui.components.CardTitle
 import com.osplus.tools.ui.components.ChartColors
 import com.osplus.tools.ui.components.InfoRow
 import com.osplus.tools.ui.components.SegmentedTabs
-import com.osplus.tools.ui.components.NoticeBanner
+import com.osplus.tools.ui.components.TransientMessage
 import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.pageContentPadding
 import com.osplus.tools.ui.theme.OsType
@@ -143,10 +143,7 @@ fun FpsAnalysisScreen(vm: DeviceViewModel) {
                         onClick = { vm.exportFpsCard(session, s, screenCropLabel(context)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    cardPath?.let {
-                        Spacer(Modifier.height(8.dp))
-                        NoticeBanner(text = "分析卡已导出到 $it", tone = Tone.Ok)
-                    }
+                    TransientMessage(cardPath?.let { "分析卡已导出到 $it" }) { }
                 }
             }
         }
@@ -223,10 +220,7 @@ fun FpsAnalysisScreen(vm: DeviceViewModel) {
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    exportPath?.let {
-                        Spacer(Modifier.height(OsSpace.s))
-                        NoticeBanner(text = "已导出到 $it", tone = Tone.Ok)
-                    }
+                    TransientMessage(exportPath?.let { "已导出到 $it" }) { }
                 }
             }
             item {

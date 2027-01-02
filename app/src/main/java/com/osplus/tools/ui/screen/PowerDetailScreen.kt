@@ -57,6 +57,7 @@ import com.osplus.tools.ui.components.MetricChartCard
 import com.osplus.tools.ui.components.MultiLineChart
 import com.osplus.tools.ui.components.MultiSeries
 import com.osplus.tools.ui.components.NoticeBanner
+import com.osplus.tools.ui.components.TransientMessage
 import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.SwitchRow
 import com.osplus.tools.ui.components.TimePoint
@@ -205,10 +206,7 @@ private fun DrainStatsTab(vm: DeviceViewModel) {
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    if (copied) {
-                        Spacer(Modifier.height(8.dp))
-                        NoticeBanner(text = "已复制到剪贴板", tone = Tone.Ok)
-                    }
+                    TransientMessage(if (copied) "已复制到剪贴板" else null) { }
                     if (chargingNow) {
                         Spacer(Modifier.height(8.dp))
                         NoticeBanner(text = "正在充电：充电时电流方向相反，本段不计入耗电功耗。")

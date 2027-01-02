@@ -53,7 +53,10 @@ import com.osplus.tools.ui.components.PrefSwitch
 import com.osplus.tools.ui.components.ResultLog
 import com.osplus.tools.ui.components.RiskBanner
 import com.osplus.tools.ui.components.RiskTag
+import com.osplus.tools.ui.components.CountFlow
+import com.osplus.tools.ui.components.NumberFlowText
 import com.osplus.tools.ui.components.SearchField
+import com.osplus.tools.ui.components.SearchLogic
 import com.osplus.tools.ui.components.OsCard
 import com.osplus.tools.ui.components.SegmentedTabs
 import com.osplus.tools.ui.components.Text
@@ -442,7 +445,7 @@ fun ZramAdvancedScreen(tools: ToolsViewModel) {
                         Spacer(Modifier.width(OsSpace.s))
                         RiskTag(RiskLevel.Routine)
                         Spacer(Modifier.weight(1f))
-                        Text("${sw.toInt()}", style = OsType.metricM, color = c.accent)
+                        NumberFlowText("${sw.toInt()}", style = OsType.metricM, color = c.accent)
                     }
                     Spacer(Modifier.height(OsSpace.s))
                     OsSlider(
@@ -699,14 +702,20 @@ fun AppManagerScreen(tools: ToolsViewModel) {
 
     val filters = listOf("全部", "用户", "系统", "已冻结")
     val shown = remember(apps, query, filter) {
-        apps.filter { a ->
-            when (filter) {
-                1 -> !a.system
-                2 -> a.system
-                3 -> a.frozen
-                else -> true
-            } && (query.isBlank() || a.label.contains(query, true) || a.packageName.contains(query, true))
-        }
+        SearchLogic.filterRanked(
+            items = apps,
+            query = query,
+            label = { it.label },
+            secondary = { it.packageName },
+            extraMatch = { a ->
+                when (filter) {
+                    1 -> !a.system
+                    2 -> a.system
+                    3 -> a.frozen
+                    else -> true
+                }
+            },
+        )
     }
 
     LazyColumn(
@@ -718,11 +727,17 @@ fun AppManagerScreen(tools: ToolsViewModel) {
         item { SearchField(query, { query = it }, "搜索应用名或包名") }
         item { SegmentedTabs(filters, filter, { filter = it }) }
         item {
-            Text(
-                if (loading) "正在读取应用列表…" else "共 ${shown.size} 个 · 冻结方式：${mode.label}",
-                style = OsType.caption,
-                color = c.text2,
-            )
+            if (loading) {
+                Text("正在读取应用列表…", style = OsType.caption, color = c.text2)
+            } else {
+                CountFlow(
+                    prefix = "共 ",
+                    count = shown.size,
+                    suffix = " 个 · 冻结方式：${mode.label}",
+                    style = OsType.caption,
+                    color = c.text2,
+                )
+            }
         }
         item {
             PrefGroup(title = "冻结方式") {
@@ -833,7 +848,12 @@ fun Dex2OatScreen(tools: ToolsViewModel) {
                 SegmentedTabs(listOf("第三方应用", "全部应用"), scope, { scope = it }, enabled = !prog.running)
                 Spacer(Modifier.height(OsSpace.s))
                 if (prog.running) {
-                    Text("进度 ${prog.done} / ${prog.total}", style = OsType.metricM)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("进度 ", style = OsType.metricM)
+                        NumberFlowText(prog.done.toString(), style = OsType.metricM, color = c.text1)
+                        Text(" / ", style = OsType.metricM)
+                        NumberFlowText(prog.total.toString(), style = OsType.metricM, color = c.text1)
+                    }
                     Spacer(Modifier.height(OsSpace.s))
                     UsageBar(if (prog.total > 0) prog.done.toFloat() / prog.total else 0f, c.accent)
                     Spacer(Modifier.height(OsSpace.s))
@@ -850,7 +870,13 @@ fun Dex2OatScreen(tools: ToolsViewModel) {
                     )
                     if (prog.total > 0) {
                         Spacer(Modifier.height(OsSpace.s))
-                        Text("上次：成功 ${prog.ok} / ${prog.total}", style = OsType.caption, color = c.text2)
+                        CountFlow(
+                            prefix = "上次：成功 ",
+                            count = prog.ok,
+                            suffix = " / ${prog.total}",
+                            style = OsType.caption,
+                            color = c.text2,
+                        )
                         if (prog.failed.isNotEmpty()) {
                             Text("失败：" + prog.failed.take(12).joinToString("、") + if (prog.failed.size > 12) " …" else "", style = OsType.micro, color = c.danger)
                         }

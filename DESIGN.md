@@ -233,11 +233,13 @@
 | `fast` | 150ms | COUI ease `(0.3, 0, 0.1, 1)` | 胶囊 / 标签颜色变化 |
 | `standard` | 250ms | COUI ease | 分段控件滑块、开关、展开收起 |
 | `emphasized` | 350ms | COUI ease | 一级页切换淡入淡出、路由浮层进出 |
-| `data` | 450ms | COUI ease | 环 / 柱的数值过渡（读数文字本身**不动画**，避免跳字） |
+| `data` | 350ms | COUI ease / 弹簧 | 环 / 柱的数值过渡；读数走 NumberFlow 滚轮 |
 
 - **预测性返回**保持 2.8 起的实现与参数（位移 / 缩放 / 圆角 / 回弹 / 压暗可在设置里调），
   进度只在 `graphicsLayer` lambda 内读（README §17.2）。
-- 尊重系统「移除动画」：数值过渡在动画缩放为 0 时直接到位（由 Compose 自动处理）。
+- 自定义动效时长落在 150–350ms，优先可打断的弹簧 / 过渡，不用中途无法改目标的关键帧。
+- 尊重系统「移除动画」：`Settings.Global.ANIMATOR_DURATION_SCALE == 0` 时，数字滚动、Toast 堆叠、搜索清除与页面切换直接到位。
+- 操作回执走根布局 Sonner 风格堆叠 Toast（可滑动关闭）；搜索栏提供清除 / 取消，列表即时过滤并给出空状态。
 
 ---
 
@@ -300,7 +302,7 @@
 Scaffold(COUI)
 ├── TopAppBar（渐进模糊）  标题 + 页面级动作（设置 / 复制 / 删除）
 ├── 正文 LazyColumn
-│     contentPadding = 栏位实测 Padding + 左右 16dp + 底部 32dp
+│     contentPadding = 栏位实测 Padding + 左右 16dp + 底部安全留白（一级页至少让出浮动底栏 + 系统导航条）
 │     verticalArrangement = 12dp（卡片之间）；区块标题上方再加 12dp（合计 24dp）
 └── NavigationBar（浮动材质；失败退回不透明底栏）
 ```

@@ -1,7 +1,6 @@
 package com.osplus.tools.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,11 +41,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.osplus.tools.ui.theme.LocalReduceMotion
 import com.osplus.tools.ui.theme.OsMotion
 import com.osplus.tools.ui.theme.OsShapes
 import com.osplus.tools.ui.theme.OsSpace
 import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
+import com.osplus.tools.ui.theme.osTween
 
 /*
  * 3.1.0 仪表类组件（DESIGN.md §3.3 / §3.4 / §3.5 / §3.13）：
@@ -65,7 +66,7 @@ import com.osplus.tools.ui.theme.osColors
  * - 环心只放一个读数（[OsType.metricL]）+ 单位；[label] 与 [hint] 在环**下方**。
  * - [progress] 为 null 表示不可读：画空轨道 + `--`，提示行写「不可读」。
  *
- * 数值过渡 [OsMotion.DATA]；读数文字本身不动画（避免跳字）。
+ * 数值过渡 [OsMotion.DATA]；读数走 NumberFlow 滚轮，减弱动态时直接到位。
  */
 @Composable
 fun Gauge(
@@ -81,7 +82,8 @@ fun Gauge(
     val c = osColors()
     val readable = progress != null
     val target = (progress ?: 0f).coerceIn(0f, 1f)
-    val animated by animateFloatAsState(target, tween(OsMotion.DATA, easing = OsMotion.ease), label = "gauge")
+    val reduceMotion = LocalReduceMotion.current
+    val animated by animateFloatAsState(target, osTween(reduceMotion, OsMotion.DATA), label = "gauge")
 
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
@@ -228,9 +230,10 @@ private fun CoreBar(
     modifier: Modifier,
 ) {
     val c = osColors()
+    val reduceMotion = LocalReduceMotion.current
     val f by animateFloatAsState(
         ((load ?: 0f) / 100f).coerceIn(0f, 1f),
-        tween(OsMotion.DATA, easing = OsMotion.ease),
+        osTween(reduceMotion, OsMotion.DATA),
         label = "coreBar",
     )
     val hot = (load ?: 0f) > 85f
@@ -238,7 +241,7 @@ private fun CoreBar(
         modifier.semantics { contentDescription = "核心 $coreId ${load?.let { "%.0f%%".format(it) } ?: "不可读"}" },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(freqText, style = OsType.micro, color = c.text3, maxLines = 1, textAlign = TextAlign.Center)
+        NumberFlowText(freqText, style = OsType.micro, color = c.text3)
         Spacer(Modifier.height(OsSpace.xs))
         Box(
             Modifier.width(10.dp).height(barAreaHeight).clip(OsShapes.xs).background(c.track),

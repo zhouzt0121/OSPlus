@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Canvas
@@ -44,9 +43,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.osplus.tools.ui.theme.LocalReduceMotion
+import com.osplus.tools.ui.theme.OsMotion
 import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
 import com.osplus.tools.ui.theme.OsShapes
+import com.osplus.tools.ui.theme.osTween
 
 /**
  * 把长序列等分聚合为至多 [buckets] 个点（每段取均值）。
@@ -177,7 +179,8 @@ fun RingChart(
 ) {
     val c = osColors()
     val target = progress.coerceIn(0f, 1f)
-    val animated by animateFloatAsState(target, tween(600), label = "ring")
+    val reduceMotion = LocalReduceMotion.current
+    val animated by animateFloatAsState(target, osTween(reduceMotion, OsMotion.DATA), label = "ring")
 
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {

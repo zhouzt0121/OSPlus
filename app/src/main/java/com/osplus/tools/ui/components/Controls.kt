@@ -1,12 +1,15 @@
 package com.osplus.tools.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,7 +25,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -31,7 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -53,11 +63,13 @@ import com.itos.coui.switch.Switch
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.textfield.CouiTextFieldDefaults
 import com.itos.coui.textfield.TextField as CouiTextField
+import com.osplus.tools.ui.theme.LocalReduceMotion
 import com.osplus.tools.ui.theme.OsMotion
 import com.osplus.tools.ui.theme.OsShapes
 import com.osplus.tools.ui.theme.OsSpace
 import com.osplus.tools.ui.theme.OsType
 import com.osplus.tools.ui.theme.osColors
+import com.osplus.tools.ui.theme.osTween
 
 /*
  * 控件（DESIGN.md §3.7 / §3.12）。标准按钮、有效选中态分段、输入框、开关与滑条直接用 COUI；
@@ -239,14 +251,15 @@ fun ChoiceChip(
     enabled: Boolean = true,
 ) {
     val c = osColors()
+    val reduceMotion = LocalReduceMotion.current
     val content by animateColorAsState(
         if (selected) c.accent else c.text1,
-        tween(OsMotion.FAST, easing = OsMotion.ease),
+        osTween(reduceMotion, OsMotion.FAST),
         label = "chipContent",
     )
     val container by animateColorAsState(
         if (selected) c.soft(c.accent) else c.fill,
-        tween(OsMotion.FAST, easing = OsMotion.ease),
+        osTween(reduceMotion, OsMotion.FAST),
         label = "chipContainer",
     )
     val source = remember { MutableInteractionSource() }
@@ -324,9 +337,10 @@ private fun UnselectedSegmentedTabs(
     ) {
         val segment = maxWidth / count
         if (selectedIndex in 0 until count) {
+            val reduceMotion = LocalReduceMotion.current
             val offset by animateDpAsState(
                 segment * selectedIndex,
-                tween(OsMotion.STANDARD, easing = OsMotion.ease),
+                osTween(reduceMotion, OsMotion.STANDARD),
                 label = "segOffset",
             )
             Box(
@@ -406,7 +420,10 @@ fun NumberInputField(
     }
 }
 
-/** 胶囊搜索框（COUI 常驻搜索的视觉：卡片色胶囊 + 放大镜）。 */
+/**
+ * Apple 搜索栏：放大镜、占位说明、聚焦描边、有内容时出现清除按钮、聚焦时出现「取消」。
+ * 真正的输入框只有一个，IME / 粘贴 / 无障碍保持系统行为。
+ */
 @Composable
 fun SearchField(
     value: String,
@@ -415,28 +432,93 @@ fun SearchField(
     modifier: Modifier = Modifier,
 ) {
     val c = osColors()
-    CouiTextField(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(CouiCapsuleShape)
-            .background(c.card),
-        value = value,
-        onValueChange = onValueChange,
-        minLines = 1,
-        maxLines = 1,
-        textStyle = OsType.body,
-        placeholder = placeholder,
-        leading = {
-            Icon(CouiIcons.Outlined.Search, contentDescription = null, tint = c.text3, modifier = Modifier.size(18.dp))
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        dark = c.isDark,
-        colors = CouiTextFieldDefaults.colors(c.isDark).copy(
-            text = c.text1,
-            placeholder = c.text3,
-            cursor = c.accent,
-            disabled = c.text3,
-        ),
-        contentPadding = PaddingValues(horizontal = OsSpace.l, vertical = 14.dp),
+    val reduceMotion = LocalReduceMotion.current
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val border by animateColorAsState(
+        if (focused) c.accent.copy(alpha = 0.55f) else c.hairline,
+        osTween(reduceMotion, OsMotion.FAST),
+        label = "searchBorder",
     )
+    val fill by animateColorAsState(
+        if (focused) c.card else c.fill,
+        osTween(reduceMotion, OsMotion.FAST),
+        label = "searchFill",
+    )
+
+    fun cancel() {
+        onValueChange("")
+        keyboard?.hide()
+        focusManager.clearFocus()
+    }
+
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .weight(1f)
+                .heightIn(min = OsSpace.touch)
+                .clip(CouiCapsuleShape)
+                .background(fill)
+                .border(1.dp, border, CouiCapsuleShape)
+                .padding(horizontal = OsSpace.l, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(CouiIcons.Outlined.Search, contentDescription = null, tint = if (focused) c.accent else c.text3, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(OsSpace.s))
+            Box(Modifier.weight(1f)) {
+                if (value.isEmpty()) {
+                    Text(placeholder, style = OsType.body, color = c.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    textStyle = OsType.body.copy(color = c.text1),
+                    cursorBrush = SolidColor(c.accent),
+                    interactionSource = source,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            keyboard?.hide()
+                            focusManager.clearFocus()
+                        },
+                    ),
+                )
+            }
+            AnimatedVisibility(
+                visible = value.isNotEmpty(),
+                enter = fadeIn(osTween(reduceMotion, OsMotion.FAST)),
+                exit = fadeOut(osTween(reduceMotion, OsMotion.FAST)),
+            ) {
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(CouiCapsuleShape)
+                        .clickable(role = Role.Button, onClick = { onValueChange("") }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Cancel, contentDescription = "清除搜索", tint = c.text3, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = focused,
+            enter = fadeIn(osTween(reduceMotion, OsMotion.STANDARD)),
+            exit = fadeOut(osTween(reduceMotion, OsMotion.FAST)),
+        ) {
+            Text(
+                "取消",
+                style = OsType.label,
+                color = c.accent,
+                modifier = Modifier
+                    .padding(start = OsSpace.s)
+                    .clip(CouiCapsuleShape)
+                    .clickable(role = Role.Button, onClick = { cancel() })
+                    .padding(horizontal = OsSpace.s, vertical = OsSpace.s),
+            )
+        }
+    }
 }
